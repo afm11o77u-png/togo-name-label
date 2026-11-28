@@ -14,13 +14,17 @@ namespace UnifiedLabels
         public int EmphasisStart = -1, EmphasisLength;
         public string ColorDepartment = "";
         public string Header = "", Role = "", Person = "", Number = "";
+        /// <summary>別欄形式（十勝大福本舗の大ネーム）の下段。HasLowerName が false の旧データは Person を最初のスペースで分ける。</summary>
+        public string LowerName = "";
+        /// <summary>LowerName を保存した新しいデータ（空の下段も含む）。</summary>
+        public bool HasLowerName;
         /// <summary>部署横に併記する任意役職（ふりがな用 Role とは別。明日佳・東苗穂など）。</summary>
         public string Title = "";
         /// <summary>一覧にない部署、または手動ラベル色の形式で選んだラベル色（タスク用）。未選択は空。</summary>
         public string CustomColor = "";
         // 欄ごとのフォントサイズ(pt)。*FontSet=false または無効値ならカタログ／自動調整の既定を使う。
-        public float HeaderFontPt, RoleFontPt, PersonFontPt, NumberFontPt;
-        public bool HeaderFontSet, RoleFontSet, PersonFontSet, NumberFontSet;
+        public float HeaderFontPt, RoleFontPt, PersonFontPt, NumberFontPt, LowerNameFontPt;
+        public bool HeaderFontSet, RoleFontSet, PersonFontSet, NumberFontSet, LowerNameFontSet;
         /// <summary>「名前のみ」印字（NameOnlyOption の形式だけ有効）。</summary>
         public bool NameOnly;
     }
@@ -235,6 +239,11 @@ namespace UnifiedLabels
         }
         readonly int[] lastFormats=new int[LabelCatalog.Customers.Length];
         readonly TextBox header = new TextBox(), role = new TextBox(), person = new TextBox(), number = new TextBox();
+        // 十勝大福本舗の大ネーム（SeparateNameLines）だけ下段を別欄にする。保存値は person に結合、LowerName に下段。
+        readonly TextBox lowerPerson = new TextBox();
+        readonly Label lowerPersonLabel = new Label();
+        readonly NumericUpDown lowerPersonFont = new NumericUpDown();
+        readonly Label lowerPersonFontUnit = new Label();
         // 函館みかど（CompanyCodeName）だけ番号を3欄にする。ハイフンはラベル。保存値は number に「1-3-6」。
         readonly TextBox numberPart1 = new TextBox(), numberPart2 = new TextBox(), numberPart3 = new TextBox();
         readonly Label codeHyphen1 = new Label(), codeHyphen2 = new Label();
@@ -335,6 +344,8 @@ public MainForm(string settingsFile)
             jobTitle.DropDownStyle=ComboBoxStyle.DropDownList; Field(jobTitle,LeftX,RoleFieldTop,FieldWidth); jobTitle.Visible=false;
             roleLabel.Text="役職"; Field(roleLabel,LeftX,RoleLabelTop,300); Field(role,LeftX,RoleFieldTop,FieldWidth);
             personLabel.Text="名前"; Field(personLabel,LeftX,PersonLabelTop,300); Field(person,LeftX,PersonFieldTop,FieldWidth); person.MaxLength=20;
+            lowerPersonLabel.Text="下段"; Field(lowerPersonLabel,LeftX,PersonNoteTop,300); Field(lowerPerson,LeftX,PersonNoteTop,FieldWidth); lowerPerson.MaxLength=20;
+            lowerPersonLabel.Visible=lowerPerson.Visible=false;
             // 氏名欄の直下。既存の全角→半角変換（Current / LabelRenderer）と同じ趣旨。
             personSpaceNote.Text="※全角スペースも半角スペースとして出力されます";
             personSpaceNote.ForeColor=Color.FromArgb(80,80,80);
@@ -361,9 +372,12 @@ public MainForm(string settingsFile)
             numberPart3.KeyPress+=DigitOnlyKeyPress;
             nameOnly.Text="名前のみ（期生の丸数字・社員番号を印字しない）"; Field(nameOnly,LeftX,ExtraRowTop,320); nameOnly.Visible=false;
             SetupFontBox(headerFont, headerFontUnit); SetupFontBox(roleFont, roleFontUnit); SetupFontBox(personFont, personFontUnit); SetupFontBox(numberFont, numberFontUnit);
+            SetupFontBox(lowerPersonFont, lowerPersonFontUnit);
             headerFont.Top=HeaderFieldTop; headerFontUnit.Top=HeaderFieldTop;
             roleFont.Top=RoleFieldTop; roleFontUnit.Top=RoleFieldTop;
             personFont.Top=PersonFieldTop; personFontUnit.Top=PersonFieldTop;
+            lowerPersonFont.Top=PersonNoteTop; lowerPersonFontUnit.Top=PersonNoteTop;
+            lowerPersonFont.Visible=lowerPersonFontUnit.Visible=false;
             numberFont.Top=NumberFieldTop; numberFontUnit.Top=NumberFieldTop;
             digits.DropDownStyle=ComboBoxStyle.DropDownList; digits.Items.AddRange(new object[]{"数字4桁（Y含め5文字）","数字5桁（Y含め6文字）"}); Field(digits,LeftX,ExtraRowTop,300); digits.SelectedIndex=0;
             Controls.Add(Caption("ラベルの内容（拡大表示）",PreviewX,6));
@@ -530,7 +544,7 @@ public MainForm(string settingsFile)
             department.TextChanged += delegate { if(changing || active<0 || department.SelectedIndex>=0) return; UpdateNumberGuide(); Safe(UpdateSample); UpdatePreview(); };
             colorDepartment.TextChanged += delegate { if(changing || active<0 || colorDepartment.SelectedIndex>=0 || colorDepartment.DropDownStyle!=ComboBoxStyle.DropDown) return; UpdateNumberGuide(); Safe(UpdateSample); UpdatePreview(); };
             deptColor.SelectedIndexChanged += delegate { if(changing || deptColorUpdating || active<0) return; UpdateNumberGuide(); Safe(UpdateSample); UpdatePreview(); };
-            foreach (TextBox box in new TextBox[] {header,role,person}) box.TextChanged += delegate { if(!changing) { if(active>=0 && (LabelCatalog.Items[active].Layout=="CohortName" || LabelCatalog.Items[active].Layout=="DeptOnly")) {UpdateNumberGuide(); Safe(UpdateSample);} RefreshUnsetFontDefaults(); UpdatePreview(); } };
+            foreach (TextBox box in new TextBox[] {header,role,person,lowerPerson}) box.TextChanged += delegate { if(!changing) { if(active>=0 && (LabelCatalog.Items[active].Layout=="CohortName" || LabelCatalog.Items[active].Layout=="DeptOnly")) {UpdateNumberGuide(); Safe(UpdateSample);} RefreshUnsetFontDefaults(); UpdatePreview(); } };
             number.TextChanged += delegate {
                 if(changing) return;
                 if(active>=0 && LabelCatalog.Items[active].Layout=="CompanyCodeName") SyncCompanyCodePartsFromNumber();
@@ -542,6 +556,7 @@ public MainForm(string settingsFile)
             headerFont.ValueChanged += delegate { if(changing || active<0) return; drafts[active].HeaderFontSet=true; drafts[active].HeaderFontPt=(float)headerFont.Value; UpdatePreview(); };
             roleFont.ValueChanged += delegate { if(changing || active<0) return; drafts[active].RoleFontSet=true; drafts[active].RoleFontPt=(float)roleFont.Value; UpdatePreview(); };
             personFont.ValueChanged += delegate { if(changing || active<0) return; drafts[active].PersonFontSet=true; drafts[active].PersonFontPt=(float)personFont.Value; UpdatePreview(); };
+            lowerPersonFont.ValueChanged += delegate { if(changing || active<0) return; drafts[active].LowerNameFontSet=true; drafts[active].LowerNameFontPt=(float)lowerPersonFont.Value; UpdatePreview(); };
             numberFont.ValueChanged += delegate { if(changing || active<0) return; drafts[active].NumberFontSet=true; drafts[active].NumberFontPt=(float)numberFont.Value; UpdatePreview(); };
             printers.SelectedIndexChanged += delegate { SelectPrinter(); };
             papers.SelectedIndexChanged += delegate { if(!changing && papers.SelectedItem != null) { document.DefaultPageSettings.PaperSize=(PaperSize)papers.SelectedItem; UpdatePreview(); } };
@@ -591,9 +606,9 @@ public MainForm(string settingsFile)
         }
         void BringInputRowsToFront() {
             // ラベル背景が入力欄を覆って潰れて見えるのを防ぐ（会社名行が典型）。
-            foreach(Control c in new Control[]{headerLabel,roleLabel,jobTitleLabel,personLabel,numberLabel,deptColorLabel}) c.SendToBack();
-            foreach(Control c in new Control[]{header,role,person,number,numberPart1,codeHyphen1,numberPart2,codeHyphen2,numberPart3,department,colorDepartment,deptColor,jobTitle,nameOnly,
-                headerFont,roleFont,personFont,numberFont,headerFontUnit,roleFontUnit,personFontUnit,numberFontUnit})
+            foreach(Control c in new Control[]{headerLabel,roleLabel,jobTitleLabel,personLabel,lowerPersonLabel,numberLabel,deptColorLabel}) c.SendToBack();
+            foreach(Control c in new Control[]{header,role,person,lowerPerson,number,numberPart1,codeHyphen1,numberPart2,codeHyphen2,numberPart3,department,colorDepartment,deptColor,jobTitle,nameOnly,
+                headerFont,roleFont,personFont,lowerPersonFont,numberFont,headerFontUnit,roleFontUnit,personFontUnit,lowerPersonFontUnit,numberFontUnit})
                 c.BringToFront();
         }
         /// <summary>表示中の入力行を上から積み、PreferredHeight 後も見出しと枠が被らない行間を確保する。</summary>
@@ -655,7 +670,14 @@ public MainForm(string settingsFile)
                 if(personLabel.Visible) { personLabel.Top = y; y += CaptionToField; }
                 if(person.Visible) {
                     person.Top = y; EnsurePreferredHeight(person);
-                    y = person.Bottom + AfterPersonToNote;
+                    y = person.Bottom + ((lowerPersonLabel.Visible || lowerPerson.Visible) ? AfterFieldGap : AfterPersonToNote);
+                }
+                if(lowerPersonLabel.Visible || lowerPerson.Visible) {
+                    if(lowerPersonLabel.Visible) { lowerPersonLabel.Top = y; y += CaptionToField; }
+                    if(lowerPerson.Visible) {
+                        lowerPerson.Top = y; EnsurePreferredHeight(lowerPerson);
+                        y = lowerPerson.Bottom + AfterPersonToNote;
+                    }
                 }
                 if(personSpaceNote.Visible) {
                     personSpaceNote.Top = y; personSpaceNote.Height = noteHeight;
@@ -754,6 +776,7 @@ public MainForm(string settingsFile)
             if(headerFont.Visible && !d.HeaderFontSet) SyncFontBox(headerFont,false,0,LabelCatalog.DefaultHeaderPt(spec,d));
             if(roleFont.Visible && !d.RoleFontSet) SyncFontBox(roleFont,false,0,LabelCatalog.DefaultRolePt(spec));
             if(personFont.Visible && !d.PersonFontSet) SyncFontBox(personFont,false,0,LabelCatalog.DefaultPersonPt(spec,d));
+            if(lowerPersonFont.Visible && !d.LowerNameFontSet) SyncFontBox(lowerPersonFont,false,0,LabelCatalog.DefaultLowerNamePt(spec,d));
             if(numberFont.Visible && !d.NumberFontSet) SyncFontBox(numberFont,false,0,LabelCatalog.DefaultNumberPt(spec,d));
             changing=prev;
         }
@@ -766,16 +789,19 @@ public MainForm(string settingsFile)
             bool showHeader=spec.UsesHeaderFont && (header.Visible || department.Visible) && !colorOnlyHeader;
             bool showRole=spec.UsesRoleFont && role.Visible && !colorOnlyRole;
             bool showPerson=spec.UsesPersonFont && person.Visible;
+            bool showLower=spec.SeparateNameLines && lowerPerson.Visible;
             bool showNumber=spec.UsesNumberFont && (number.Visible || numberPart1.Visible);
             Control headerAnchor=department.Visible?(Control)department:(Control)header;
             Control numberAnchor=numberPart1.Visible?(Control)numberPart3:(Control)number;
             PlaceFontBox(headerFont, headerFontUnit, headerAnchor, showHeader);
             PlaceFontBox(roleFont, roleFontUnit, role, showRole);
             PlaceFontBox(personFont, personFontUnit, person, showPerson);
+            PlaceFontBox(lowerPersonFont, lowerPersonFontUnit, lowerPerson, showLower);
             PlaceFontBox(numberFont, numberFontUnit, numberAnchor, showNumber);
             SyncFontBox(headerFont, d.HeaderFontSet, d.HeaderFontPt, LabelCatalog.DefaultHeaderPt(spec,d));
             SyncFontBox(roleFont, d.RoleFontSet, d.RoleFontPt, LabelCatalog.DefaultRolePt(spec));
             SyncFontBox(personFont, d.PersonFontSet, d.PersonFontPt, LabelCatalog.DefaultPersonPt(spec,d));
+            SyncFontBox(lowerPersonFont, d.LowerNameFontSet, d.LowerNameFontPt, LabelCatalog.DefaultLowerNamePt(spec,d));
             SyncFontBox(numberFont, d.NumberFontSet, d.NumberFontPt, LabelCatalog.DefaultNumberPt(spec,d));
         }
         LabelData Current() {
@@ -791,11 +817,18 @@ public MainForm(string settingsFile)
                 HeaderFontSet=drafts[active].HeaderFontSet, HeaderFontPt=drafts[active].HeaderFontPt,
                 RoleFontSet=drafts[active].RoleFontSet, RoleFontPt=drafts[active].RoleFontPt,
                 PersonFontSet=drafts[active].PersonFontSet, PersonFontPt=drafts[active].PersonFontPt,
+                LowerNameFontSet=drafts[active].LowerNameFontSet, LowerNameFontPt=drafts[active].LowerNameFontPt,
                 NumberFontSet=drafts[active].NumberFontSet, NumberFontPt=drafts[active].NumberFontPt
             };
+            if(active>=0 && LabelCatalog.Items[active].SeparateNameLines) {
+                d.HasLowerName=true;
+                d.LowerName=lowerPerson.Text.Replace('　',' ').Trim();
+                d.Person=LabelCatalog.JoinNamePartLines(person.Text, lowerPerson.Text);
+            }
             if(headerFont.Visible && d.HeaderFontSet) d.HeaderFontPt=(float)headerFont.Value;
             if(roleFont.Visible && d.RoleFontSet) d.RoleFontPt=(float)roleFont.Value;
             if(personFont.Visible && d.PersonFontSet) d.PersonFontPt=(float)personFont.Value;
+            if(lowerPersonFont.Visible && d.LowerNameFontSet) d.LowerNameFontPt=(float)lowerPersonFont.Value;
             if(numberFont.Visible && d.NumberFontSet) d.NumberFontPt=(float)numberFont.Value;
             return d;
         }
@@ -818,6 +851,15 @@ public MainForm(string settingsFile)
                     drafts[id].Person=drafts[active].Person; drafts[id].Number=drafts[active].Number; drafts[id].Digits=drafts[active].Digits;
                     drafts[id].PersonFontSet=drafts[active].PersonFontSet; drafts[id].PersonFontPt=drafts[active].PersonFontPt;
                     drafts[id].NumberFontSet=drafts[active].NumberFontSet; drafts[id].NumberFontPt=drafts[active].NumberFontPt;
+                    if(LabelCatalog.Items[id].SeparateNameLines && LabelCatalog.Items[active].SeparateNameLines) {
+                        drafts[id].HasLowerName=drafts[active].HasLowerName;
+                        drafts[id].LowerName=drafts[active].LowerName;
+                        drafts[id].LowerNameFontSet=drafts[active].LowerNameFontSet;
+                        drafts[id].LowerNameFontPt=drafts[active].LowerNameFontPt;
+                    } else if(LabelCatalog.Items[id].SeparateNameLines) {
+                        drafts[id].HasLowerName=false;
+                        drafts[id].LowerName="";
+                    }
                     if(String.Join("|",LabelCatalog.ColorGroups(active))==String.Join("|",LabelCatalog.ColorGroups(id))) drafts[id].ColorDepartment=drafts[active].ColorDepartment;
                     drafts[id].EmphasisStart=drafts[active].EmphasisStart; drafts[id].EmphasisLength=drafts[active].EmphasisLength;
                     if(LabelCatalog.DepartmentNames(active)!=null && LabelCatalog.DepartmentNames(id)!=null) { drafts[id].Header=drafts[active].Header; drafts[id].Role=drafts[active].Role; drafts[id].Title=drafts[active].Title; }
@@ -900,6 +942,16 @@ public MainForm(string settingsFile)
             person.Visible=personLabel.Visible=personSpaceNote.Visible=spec.NeedsName;
             personLabel.Text=(spec.SurnameOnly || spec.Layout=="Surname"?"苗字":"名前")+(spec.Reading!=""?"（"+spec.Reading+"で入力）":spec.SurnameOnly || spec.Layout=="Surname"?"（苗字のみ印字）":"（フルネーム）");
             if(spec.InputCaption!="")personLabel.Text=spec.InputCaption;
+            bool separateLines=spec.SeparateNameLines;
+            lowerPerson.Visible=lowerPersonLabel.Visible=separateLines;
+            if(separateLines) {
+                personLabel.Text="上段";
+                lowerPersonLabel.Text="下段";
+                lowerPerson.MaxLength=person.MaxLength;
+                SyncNamePartFieldsFromData(d);
+            } else {
+                lowerPerson.Text="";
+            }
             number.Visible=numberLabel.Visible=spec.NeedsNumber;
             nameOnly.Visible=spec.NameOnlyOption; nameOnly.Checked=spec.NameOnlyOption && d.NameOnly;
             numberLabel.Text=active<4 || spec.Layout=="QR"?"社員番号（コードに変換する内容）":"管理番号（印字する番号）";
@@ -973,6 +1025,16 @@ public MainForm(string settingsFile)
                     string canon=a+"-"+b+"-"+c;
                     if((number.Text??"")!=canon) number.Text=canon;
                 }
+            } finally { changing=prev; }
+        }
+        void SyncNamePartFieldsFromData(LabelData d) {
+            string upper, lower;
+            LabelCatalog.GetNamePartLines(LabelCatalog.Items[active], d, out upper, out lower);
+            bool prev=changing;
+            changing=true;
+            try {
+                if(person.Text!=upper) person.Text=upper;
+                if(lowerPerson.Text!=lower) lowerPerson.Text=lower;
             } finally { changing=prev; }
         }
         void UpdateNumberGuide()
@@ -1825,7 +1887,7 @@ public MainForm(string settingsFile)
             kinds.SelectedIndex=KindForRow(71); person.Text="山田 太郎"; role.Text="主任"; preview.Image.Save(Path.Combine(folder,"role-present.png")); role.Text=""; preview.Image.Save(Path.Combine(folder,"role-absent.png"));
             kinds.SelectedIndex=KindForRow(121); colorDepartment.SelectedIndex=0;person.Text="山田 太郎";if(LabelRenderer.Validate(active,Current())!=null || LabelCatalog.ColorName(active,Current())!="青")throw new Exception("山川牧場の記載済み男性用の検証失敗");
             kinds.SelectedIndex=KindForRow(129); if(LabelRenderer.Validate(active,Current())==null || person.Visible || number.Visible || numberPart1.Visible) throw new Exception("無地ガイド検証失敗");
-            kinds.SelectedIndex=KindForRow(154); colorDepartment.SelectedIndex=0; person.Text="ヤマダ"; if(LabelRenderer.Validate(active,Current())==null) throw new Exception("上下氏名の区切り検証失敗"); person.Text="ヤマダ タロウ";
+            kinds.SelectedIndex=KindForRow(154); colorDepartment.SelectedIndex=0; person.Text=""; lowerPerson.Text=""; if(LabelRenderer.Validate(active,Current())==null) throw new Exception("上段未入力の検証失敗"); person.Text="ヤマダ"; lowerPerson.Text=""; if(LabelRenderer.Validate(active,Current())!=null) throw new Exception("上段のみの入力検証失敗"); lowerPerson.Text="タロウ";
             // 色確認専用区分は未選択でも印刷可。選択時は従来色。SizeNumber・必須部署は維持。
             kinds.SelectedIndex=KindForRow(47); person.Text="山田 太郎"; colorDepartment.SelectedIndex=-1;
             if(LabelCatalog.ColorName(active,Current())!="未指定") throw new Exception("色区分未選択の表示が未指定でない");

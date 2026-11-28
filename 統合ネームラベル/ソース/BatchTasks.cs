@@ -27,9 +27,11 @@ namespace UnifiedLabels
         public int EmphasisStart = -1, EmphasisLength;
         public string ColorDepartment = "";
         public string Header = "", Role = "", Person = "", Number = "", Title = "";
+        public string LowerName = "";
+        public bool HasLowerName;
         public string CustomColor = "";
-        public float HeaderFontPt, RoleFontPt, PersonFontPt, NumberFontPt;
-        public bool HeaderFontSet, RoleFontSet, PersonFontSet, NumberFontSet;
+        public float HeaderFontPt, RoleFontPt, PersonFontPt, NumberFontPt, LowerNameFontPt;
+        public bool HeaderFontSet, RoleFontSet, PersonFontSet, NumberFontSet, LowerNameFontSet;
         public bool NameOnly;
 
         public static LabelDataSnapshot From(LabelData d)
@@ -39,8 +41,9 @@ namespace UnifiedLabels
                 Digits=d.Digits, EmphasisStart=d.EmphasisStart, EmphasisLength=d.EmphasisLength,
                 ColorDepartment=d.ColorDepartment??"", Header=d.Header??"", Role=d.Role??"",
                 Person=d.Person??"", Number=d.Number??"", Title=d.Title??"", CustomColor=d.CustomColor??"",
-                HeaderFontPt=d.HeaderFontPt, RoleFontPt=d.RoleFontPt, PersonFontPt=d.PersonFontPt, NumberFontPt=d.NumberFontPt,
-                HeaderFontSet=d.HeaderFontSet, RoleFontSet=d.RoleFontSet, PersonFontSet=d.PersonFontSet, NumberFontSet=d.NumberFontSet,
+                LowerName=d.LowerName??"", HasLowerName=d.HasLowerName,
+                HeaderFontPt=d.HeaderFontPt, RoleFontPt=d.RoleFontPt, PersonFontPt=d.PersonFontPt, NumberFontPt=d.NumberFontPt, LowerNameFontPt=d.LowerNameFontPt,
+                HeaderFontSet=d.HeaderFontSet, RoleFontSet=d.RoleFontSet, PersonFontSet=d.PersonFontSet, NumberFontSet=d.NumberFontSet, LowerNameFontSet=d.LowerNameFontSet,
                 NameOnly=d.NameOnly
             };
         }
@@ -50,8 +53,9 @@ namespace UnifiedLabels
                 Digits=Digits, EmphasisStart=EmphasisStart, EmphasisLength=EmphasisLength,
                 ColorDepartment=ColorDepartment??"", Header=Header??"", Role=Role??"",
                 Person=Person??"", Number=Number??"", Title=Title??"", CustomColor=CustomColor??"",
-                HeaderFontPt=HeaderFontPt, RoleFontPt=RoleFontPt, PersonFontPt=PersonFontPt, NumberFontPt=NumberFontPt,
-                HeaderFontSet=HeaderFontSet, RoleFontSet=RoleFontSet, PersonFontSet=PersonFontSet, NumberFontSet=NumberFontSet,
+                LowerName=LowerName??"", HasLowerName=HasLowerName,
+                HeaderFontPt=HeaderFontPt, RoleFontPt=RoleFontPt, PersonFontPt=PersonFontPt, NumberFontPt=NumberFontPt, LowerNameFontPt=LowerNameFontPt,
+                HeaderFontSet=HeaderFontSet, RoleFontSet=RoleFontSet, PersonFontSet=PersonFontSet, NumberFontSet=NumberFontSet, LowerNameFontSet=LowerNameFontSet,
                 NameOnly=NameOnly
             };
         }
@@ -282,11 +286,16 @@ namespace UnifiedLabels
             n.SetAttribute("title",s.Title??"");
             if(!string.IsNullOrEmpty(s.CustomColor)) n.SetAttribute("customColor",s.CustomColor);
             n.SetAttribute("person",s.Person??"");
+            if(s.HasLowerName) n.SetAttribute("lowerName",s.LowerName??"");
             n.SetAttribute("number",s.Number??"");
             n.SetAttribute("hPt",s.HeaderFontPt.ToString(CultureInfo.InvariantCulture));
             n.SetAttribute("rPt",s.RoleFontPt.ToString(CultureInfo.InvariantCulture));
             n.SetAttribute("pPt",s.PersonFontPt.ToString(CultureInfo.InvariantCulture));
             n.SetAttribute("nPt",s.NumberFontPt.ToString(CultureInfo.InvariantCulture));
+            if(s.LowerNameFontSet) {
+                n.SetAttribute("lowerPt",s.LowerNameFontPt.ToString(CultureInfo.InvariantCulture));
+                n.SetAttribute("lowerSet","1");
+            }
             n.SetAttribute("hSet",s.HeaderFontSet?"1":"0");
             n.SetAttribute("rSet",s.RoleFontSet?"1":"0");
             n.SetAttribute("pSet",s.PersonFontSet?"1":"0");
@@ -343,16 +352,20 @@ namespace UnifiedLabels
                 Title=n.GetAttribute("title"),
                 CustomColor=n.GetAttribute("customColor"),
                 Person=n.GetAttribute("person"),
+                HasLowerName=n.HasAttribute("lowerName"),
+                LowerName=n.GetAttribute("lowerName"),
                 Number=n.GetAttribute("number"),
                 HeaderFontPt=ParseFloat(n.GetAttribute("hPt")),
                 RoleFontPt=ParseFloat(n.GetAttribute("rPt")),
                 PersonFontPt=ParseFloat(n.GetAttribute("pPt")),
                 NumberFontPt=ParseFloat(n.GetAttribute("nPt")),
+                LowerNameFontPt=ParseFloat(n.GetAttribute("lowerPt")),
                 HeaderFontSet=n.GetAttribute("hSet")=="1",
                 RoleFontSet=n.GetAttribute("rSet")=="1",
                 NameOnly=n.GetAttribute("nameOnly")=="1",
                 PersonFontSet=n.GetAttribute("pSet")=="1",
-                NumberFontSet=n.GetAttribute("nSet")=="1"
+                NumberFontSet=n.GetAttribute("nSet")=="1",
+                LowerNameFontSet=n.GetAttribute("lowerSet")=="1"
             };
         }
         static DateTime ParseDate(string s) {
