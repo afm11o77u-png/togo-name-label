@@ -323,6 +323,8 @@ public MainForm(string settingsFile)
             Label customerCaption=Caption("顧客",LeftX,CustomerCaptionTop);customerCaption.Width=80;Controls.Add(customerCaption); Field(customers,LeftX,CustomerFieldTop,300);
             Button generic=new Button {Text="汎用ラベル"}; Field(generic,GenericLeft,CustomerCaptionTop,GenericWidth);
             generic.Click+=delegate {using(GenericLabelForm dlg=new GenericLabelForm(preferences)) dlg.ShowDialog(this); UpdatePreview();};
+            Button releaseNotes=new Button {Text="更新内容"}; Field(releaseNotes,GenericLeft,CustomerCaptionTop+FieldHeight+4,GenericWidth);
+            releaseNotes.Click+=delegate { ReleaseNotes.Show(this); };
             // メイン顧客欄：DropDown で直接入力し、Matches（名前・読み）で候補を絞る（別ダイアログ不要）
             formats.DropDownStyle=ComboBoxStyle.DropDownList;
             customers.DropDownStyle=ComboBoxStyle.DropDown;
