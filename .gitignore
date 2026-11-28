@@ -11,3 +11,6 @@ barcode-verify-out/
 
 # 更新.bat が作る exe バックアップ
 統合ネームラベル/バックアップ/
+
+# ビルド.ps1 が毎回作る版情報
+統合ネームラベル/ソース/VersionInfo.g.cs
