@@ -29,6 +29,19 @@ function Find-MSBuild {
     return $null
 }
 
+# 版はビルド日時から自動で付ける（例 2026.1128.1746）。リリースのタグは v + この値。
+# 月日・時分は数値化する（0105 → 105）。アプリ内の版比較と更新.bat の読み取りも同じ表記。
+$now = Get-Date
+$version = '{0}.{1}.{2}' -f $now.Year, [int]$now.ToString('MMdd'), [int]$now.ToString('HHmm')
+$versionFile = Join-Path $PSScriptRoot 'VersionInfo.g.cs'
+$versionSource = @(
+    'using System.Reflection;',
+    "[assembly: AssemblyVersion(`"$version.0`")]",
+    "[assembly: AssemblyFileVersion(`"$version.0`")]"
+) -join "`r`n"
+Set-Content -LiteralPath $versionFile -Value $versionSource -Encoding ASCII
+Write-Host "版: v$version"
+
 $msbuild = Find-MSBuild
 if (-not $msbuild) {
     throw 'MSBuild が見つかりません。Visual Studio または Build Tools（.NET desktop build tools）を入れてください。'
@@ -51,4 +64,4 @@ if (!(Test-Path -LiteralPath $config)) {
 $zxing = Join-Path $baseDir 'zxing.dll'
 if (!(Test-Path -LiteralPath $zxing)) { throw 'zxing.dll が出力フォルダーにありません（ZXing.Net 参照を確認）。' }
 
-Write-Host "ビルド完了: $exe"
+Write-Host "ビルド完了: ${exe}（v${version}）"

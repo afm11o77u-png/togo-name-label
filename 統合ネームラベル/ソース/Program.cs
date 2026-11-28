@@ -317,7 +317,7 @@ public MainForm(string settingsFile)
             preferences.RenameCustomer("札幌健診センター","札幌健診センター/札幌きたはち健診センター（健診衣）");
             preferences.RenameCustomer("日綜中垣病院","日総中垣病院");
             for(int i=0;i<drafts.Length;i++) drafts[i]=new LabelData {Header=LabelCatalog.Items[i].Heading};
-            Text = "統合ネームラベル"; Font = new Font("Yu Gothic UI", 9);
+            Text = "統合ネームラベル"+(AutoUpdater.CurrentLabel==""?"":" "+AutoUpdater.CurrentLabel); Font = new Font("Yu Gothic UI", 9);
             AutoScaleMode = AutoScaleMode.Dpi; ClientSize = new Size(FormClientWidth, FormClientHeight);
             FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; StartPosition = FormStartPosition.CenterScreen;
             Label customerCaption=Caption("顧客",LeftX,CustomerCaptionTop);customerCaption.Width=80;Controls.Add(customerCaption); Field(customers,LeftX,CustomerFieldTop,300);
@@ -1931,7 +1931,7 @@ public MainForm(string settingsFile)
                     else if(args.Length==2 && args[0]=="--verify-features") form.VerifyFeatures(args[1]);
                     else if(args.Length==2 && args[0]=="--verify-latest") form.VerifyLatest(args[1]);
                     else if(args.Length==2 && args[0]=="--verify-retained") form.VerifyRetainedInputs(args[1]);
-                    else Application.Run(form);
+                    else { form.Shown += delegate { AutoUpdater.StartCheck(form); }; Application.Run(form); }
                 }
                 return 0;
             }
