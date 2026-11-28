@@ -354,6 +354,7 @@ namespace UnifiedLabels
         readonly TextBox header=new TextBox();
         readonly TextBox role=new TextBox();
         readonly TextBox person=new TextBox();
+        readonly TextBox lowerPerson=new TextBox();
         readonly TextBox number=new TextBox();
         readonly TextBox code1=new TextBox(), code2=new TextBox(), code3=new TextBox();
         readonly ComboBox color=new ComboBox();
@@ -361,20 +362,29 @@ namespace UnifiedLabels
         readonly NumericUpDown copies=new NumericUpDown();
         readonly bool needsClientColor;
         readonly bool companyCode;
+        readonly bool separateLines;
 
         public BatchTaskEditDialog(BatchTask task)
         {
             this.task=task;
             needsClientColor=BatchValidation.NeedsClientColorInput(task.Kind,task.Data.ToLabelData());
             companyCode=task.Kind>=0 && task.Kind<LabelCatalog.Items.Length && LabelCatalog.Items[task.Kind].Layout=="CompanyCodeName";
+            separateLines=task.Kind>=0 && task.Kind<LabelCatalog.Items.Length && LabelCatalog.Items[task.Kind].SeparateNameLines;
             Text="タスク編集 — "+task.CustomerName+" / "+task.FormatName;
-            Width=480; Height=needsClientColor?360:320; FormBorderStyle=FormBorderStyle.FixedDialog;
+            Width=480; Height=(needsClientColor?360:320)+(separateLines?32:0); FormBorderStyle=FormBorderStyle.FixedDialog;
             StartPosition=FormStartPosition.CenterParent; MaximizeBox=false; MinimizeBox=false;
             Font=new Font("Yu Gothic UI",9f);
             int y=16;
             AddLabel("部署/見出し",y); header.SetBounds(140,y,280,24); header.Text=task.Data.Header; Controls.Add(header); y+=32;
             AddLabel("役職/期生など",y); role.SetBounds(140,y,280,24); role.Text=task.Data.Role; Controls.Add(role); y+=32;
-            AddLabel("氏名",y); person.SetBounds(140,y,280,24); person.Text=task.Data.Person; Controls.Add(person); y+=32;
+            if(separateLines) {
+                string upper, lower;
+                LabelCatalog.GetNamePartLines(LabelCatalog.Items[task.Kind], task.Data.ToLabelData(), out upper, out lower);
+                AddLabel("上段",y); person.SetBounds(140,y,280,24); person.Text=upper; Controls.Add(person); y+=32;
+                AddLabel("下段",y); lowerPerson.SetBounds(140,y,280,24); lowerPerson.Text=lower; Controls.Add(lowerPerson); y+=32;
+            } else {
+                AddLabel("氏名",y); person.SetBounds(140,y,280,24); person.Text=task.Data.Person; Controls.Add(person); y+=32;
+            }
             AddLabel(companyCode?"番号（3欄）":"番号",y);
             if(companyCode) {
                 string a,b,c;
@@ -424,7 +434,13 @@ namespace UnifiedLabels
             ok.Click+=delegate {
                 task.Data.Header=header.Text.Replace('　',' ');
                 task.Data.Role=role.Text.Replace('　',' ');
-                task.Data.Person=person.Text.Replace('　',' ');
+                if(separateLines) {
+                    task.Data.HasLowerName=true;
+                    task.Data.LowerName=lowerPerson.Text.Replace('　',' ').Trim();
+                    task.Data.Person=LabelCatalog.JoinNamePartLines(person.Text, lowerPerson.Text);
+                } else {
+                    task.Data.Person=person.Text.Replace('　',' ');
+                }
                 task.Data.Number=companyCode
                     ? LabelCatalog.JoinCompanyCodeNumber(code1.Text, code2.Text, code3.Text)
                     : number.Text.Replace('　',' ');

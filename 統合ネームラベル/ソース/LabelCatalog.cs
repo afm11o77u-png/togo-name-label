@@ -31,6 +31,8 @@ namespace UnifiedLabels
         public bool SpaceFurigana;
         /// <summary>カタカナ入力のみ受け付ける（漢字印字なしの案内・検証）。</summary>
         public bool KatakanaOnly;
+        /// <summary>十勝大福本舗の大ネームなど。氏名を「上段」「下段」の別欄で入力する。下段が空なら上段だけ1段印字。旧タスクの「苗字 名前」は最初のスペースで分ける。</summary>
+        public bool SeparateNameLines;
         /// <summary>部署なしで常にラベル色（白・青・緑・赤・黄）を選ぶ。未選択でも印刷可。タスク追加時は必須。形式を変えると選択は残さない。</summary>
         public bool ManualLabelColor;
         /// <summary>完成見本だけこの氏名にする（空なら従来の山田 太郎等）。入力・印刷には使わない。</summary>
@@ -136,6 +138,30 @@ namespace UnifiedLabels
                 return false;
             }
             return true;
+        }
+        /// <summary>上段・下段の結合（下段が空なら上段のみ）。全角スペースは半角として扱う。</summary>
+        public static string JoinNamePartLines(string upper, string lower) {
+            upper=(upper??"").Replace('　',' ').Trim();
+            lower=(lower??"").Replace('　',' ').Trim();
+            if(lower=="") return upper;
+            if(upper=="") return lower;
+            return upper+" "+lower;
+        }
+        /// <summary>別欄形式は HasLowerName があればそれで分解。旧データや小ネームは最初のスペースで分ける。</summary>
+        public static void GetNamePartLines(LabelSpec s, LabelData d, out string upper, out string lower) {
+            string person=(d==null?"":d.Person??"").Replace('　',' ').Trim();
+            if(s!=null && s.SeparateNameLines && d!=null && d.HasLowerName) {
+                lower=(d.LowerName??"").Replace('　',' ').Trim();
+                if(lower!="") {
+                    string suffix=" "+lower;
+                    if(person.EndsWith(suffix) && person.Length>suffix.Length) upper=person.Substring(0,person.Length-suffix.Length).Trim();
+                    else upper=person;
+                } else upper=person;
+                return;
+            }
+            int space=person.IndexOf(' ');
+            upper=space<0?person:person.Substring(0,space).Trim();
+            lower=space<0?"":person.Substring(space+1).Trim();
         }
         /// <summary>顧客選択肢から除外する（契約終了・重複統合）。配列位置は維持。</summary>
         public static bool IsHiddenCustomer(int customer) {
@@ -392,9 +418,19 @@ namespace UnifiedLabels
                     return "この期生の色は未設定です。色指定を確認してください。";
             } else if(groups.Length>0 && ColorGroupAffectsPrint(kind) && Array.IndexOf(groups,SelectedGroup(kind,d))<0 && !IsUnlistedDepartment(kind,d))
                 return s.Layout=="CohortName"?"期生を半角数字で入力してください。":(string.IsNullOrEmpty(s.ColorCaption)?"区分":s.ColorCaption)+"を選択してラベルの色を確認してください。";
-            if(s.NeedsName && String.IsNullOrWhiteSpace(d.Person)) return s.Layout=="Surname"?"苗字を入力してください。":"名前を入力してください。";
-            if(s.KatakanaOnly && !String.IsNullOrWhiteSpace(d.Person) && !IsKatakanaText(d.Person))
-                return "カタカナで入力してください（漢字では印字しません）。";
+            if(s.SeparateNameLines) {
+                string upperLine, lowerLine;
+                GetNamePartLines(s,d,out upperLine,out lowerLine);
+                if(String.IsNullOrWhiteSpace(upperLine)) return "上段を入力してください。";
+                if(s.KatakanaOnly) {
+                    if(!IsKatakanaText(upperLine)) return "カタカナで入力してください（漢字では印字しません）。";
+                    if(!String.IsNullOrWhiteSpace(lowerLine) && !IsKatakanaText(lowerLine)) return "カタカナで入力してください（漢字では印字しません）。";
+                }
+            } else {
+                if(s.NeedsName && String.IsNullOrWhiteSpace(d.Person)) return s.Layout=="Surname"?"苗字を入力してください。":"名前を入力してください。";
+                if(s.KatakanaOnly && !String.IsNullOrWhiteSpace(d.Person) && !IsKatakanaText(d.Person))
+                    return "カタカナで入力してください（漢字では印字しません）。";
+            }
             if(s.Layout=="DeptOnly" && String.IsNullOrWhiteSpace(d.Header))return "印字する部署名を入力してください。";
             if(s.Layout=="DeptFurigana" && String.IsNullOrWhiteSpace(d.Role))return "苗字のふりがなをひらがなで入力してください。";
             if(s.Layout=="DeptFurigana" && s.Departments==null && String.IsNullOrWhiteSpace(d.Header))return "部署名を入力してください。";
@@ -421,7 +457,7 @@ namespace UnifiedLabels
             if(s.Layout=="DeptNumberName" && String.IsNullOrWhiteSpace(d.Header)) return "部署を入力してください。";
             if(s.Layout=="SizeNumber" && d.ColorDepartment.StartsWith("その他") && !System.Text.RegularExpressions.Regex.IsMatch(d.Header,@"^[3-9]\d*L$|^[12]\d+L$")) return "サイズを半角で入力してください（例：10L）。";
             if((s.Layout=="InitialName" || s.Layout=="InitialMixed") && d.Role.Replace('　',' ').Trim().Length>1) return "追加する名前は1文字で入力してください。";
-            if(s.Layout=="NameParts" && d.Person.Replace('　',' ').Trim().IndexOf(' ')<0) return "苗字と名前の間に半角スペースを入れてください。";
+            if(s.Layout=="NameParts" && !s.SeparateNameLines && d.Person.Replace('　',' ').Trim().IndexOf(' ')<0) return "苗字と名前の間に半角スペースを入れてください。";
             if(s.StrictFont) {
                 float fixedPt=PickFont(s.MaximumFont,d.PersonFontSet,d.PersonFontPt);
                 using(Bitmap b=new Bitmap(1,1)) using(Graphics g=Graphics.FromImage(b)) {
@@ -444,8 +480,18 @@ namespace UnifiedLabels
             if(s.Layout=="NumberName" || s.Layout=="CompanyCodeName" || s.Layout=="CohortName") return 18;
             return s.Small?18:26;
         }
+        public static float DefaultLowerNamePt(LabelSpec s,LabelData d) {
+            string upper, lower;
+            GetNamePartLines(s,d,out upper,out lower);
+            return GenericSize(s.Small, lower);
+        }
         public static float DefaultPersonPt(LabelSpec s,LabelData d) {
             string name=NameForPrint(s,d.Person);
+            if(s.SeparateNameLines) {
+                string upper, lower;
+                GetNamePartLines(s,d,out upper,out lower);
+                name=NameForPrint(s,upper);
+            }
             if(s.Layout=="InitialMixed") return String.IsNullOrWhiteSpace(d.Role)?104:80;
             // GOOD NEWS 大など：2文字80／3文字64／4文字以降は MaximumFont(上限)へフィット
             if(s.SurnameSizing) {
@@ -715,9 +761,14 @@ namespace UnifiedLabels
             }
             if(s.Layout=="RepeatName" || s.Layout=="NameParts") {
                 string first=name,second=name;
-                if(s.Layout=="NameParts") { int space=name.IndexOf(' '); first=space<0?name:name.Substring(0,space); second=space<0?"":name.Substring(space+1).Trim(); }
+                if(s.Layout=="NameParts") GetNamePartLines(s,d,out first,out second);
                 float firstPt=s.Layout=="RepeatName"?maximum:PickFont(GenericSize(s.Small,first),d.PersonFontSet,d.PersonFontPt);
-                float secondPt=s.Layout=="RepeatName"?maximum:PickFont(GenericSize(s.Small,second),d.PersonFontSet,d.PersonFontPt);
+                bool lowerFont=s.SeparateNameLines && d.LowerNameFontSet;
+                float secondPt=s.Layout=="RepeatName"?maximum:PickFont(GenericSize(s.Small,second),lowerFont||d.PersonFontSet,lowerFont?d.LowerNameFontPt:d.PersonFontPt);
+                if(s.SeparateNameLines && String.IsNullOrWhiteSpace(second)) {
+                    Line(g,first,s.Family,Mm(1,1,mm.Width-2,mm.Height-2),firstPt,false,StringAlignment.Center,StringAlignment.Center);
+                    return;
+                }
                 if(s.UpperBandMm>0f && s.LowerBandMm>0f) {
                     Line(g,first,s.Family,upper,firstPt,false,StringAlignment.Center,s.UpperLineAlign);
                     Line(g,second,s.Family,lower,secondPt,false,StringAlignment.Center,s.LowerLineAlign);
