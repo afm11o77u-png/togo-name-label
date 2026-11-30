@@ -325,6 +325,9 @@ public MainForm(string settingsFile)
             generic.Click+=delegate {using(GenericLabelForm dlg=new GenericLabelForm(preferences)) dlg.ShowDialog(this); UpdatePreview();};
             Button releaseNotes=new Button {Text="更新内容"}; Field(releaseNotes,GenericLeft,CustomerCaptionTop+FieldHeight+4,GenericWidth);
             releaseNotes.Click+=delegate { ReleaseNotes.Show(this); };
+            // 今のラベル定義を指示書デスク「ネーム情報（ソース）」取り込み用の JSON に書き出す（表示・印刷は変えない）。
+            Button exportNameSource=new Button {Text="ネーム情報へ書き出し"}; Field(exportNameSource,GenericLeft,CustomerCaptionTop+(FieldHeight+4)*2,GenericWidth);
+            exportNameSource.Click+=delegate { NameSourceExport.Run(this); };
             // メイン顧客欄：DropDown で直接入力し、Matches（名前・読み）で候補を絞る（別ダイアログ不要）
             formats.DropDownStyle=ComboBoxStyle.DropDownList;
             customers.DropDownStyle=ComboBoxStyle.DropDown;
@@ -889,7 +892,7 @@ public MainForm(string settingsFile)
             // 桁数を先に広げてから代入する（函館みかどの「1-23-45」が前形式の MaxLength で切れないように）。
             number.MaxLength=NumberInputMaxLength(spec, d.Digits==5?5:4);
             number.Text=d.Number;
-            person.MaxLength=spec.ManualLabelColor || spec.Customer==18 || spec.Reading=="ローマ字" || spec.Reading=="半角カタカナ"?100:spec.Layout=="FreeText"?40:20;
+            person.MaxLength=PersonInputMaxLength(spec);
             emphasisStart=d.EmphasisStart; emphasisLength=d.EmphasisLength;
             emphasize.Visible=clearEmphasis.Visible=emphasisGuide.Visible=spec.Layout=="MixedName";
             UpdateEmphasisGuide();
@@ -975,6 +978,12 @@ public MainForm(string settingsFile)
             document.DefaultPageSettings.Landscape=active==2 || active==3 || spec.Layout=="QR";
             changing=false; Safe(UpdateSample); Safe(LoadPapers); UpdatePreview();
         }
+        /// <summary>氏名欄の最大文字数（ネーム情報書き出しでも同じ値を使う）。</summary>
+        internal static int PersonInputMaxLength(LabelSpec spec) {
+            return spec.ManualLabelColor || spec.Customer==18 || spec.Reading=="ローマ字" || spec.Reading=="半角カタカナ"?100:spec.Layout=="FreeText"?40:20;
+        }
+        /// <summary>注記の帯（貼り付け先の下の行）を出す形式か（ネーム情報書き出しでも同じ値を使う）。</summary>
+        internal static bool ShowsNoteBand(LabelSpec spec) { return !(spec.Customer==10 || spec.Customer==14); }
         int NumberInputMaxLength(LabelSpec spec, int yotsubaDigitCount) {
             if(active<2) return yotsubaDigitCount+1;
             if(active<4) return LabelRenderer.NumberLimits[active];
@@ -1055,7 +1064,7 @@ public MainForm(string settingsFile)
             smallPlacement.BackColor=bandBlue;
             // よつ葉十勝の▶【選択中】対応表は出さない。注記／要確認のみ（緑帯 GarmentSummary は別途維持）。
             largePlacement.Text=spec.Pending!=""?"要確認："+spec.Pending:spec.Note+(spec.ColorGuide!=""?(spec.Note!=""?" ／ ":"")+"色の指定："+spec.ColorGuide:"");
-            largePlacement.Visible=largePlacement.Text!="" && !(spec.Customer==10 || spec.Customer==14);
+            largePlacement.Visible=largePlacement.Text!="" && ShowsNoteBand(spec);
             largePlacement.Font=Font;
             largePlacement.BackColor=BackColor;
             if(active>=4) {
