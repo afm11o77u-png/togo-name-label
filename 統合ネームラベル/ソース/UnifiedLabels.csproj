@@ -63,6 +63,7 @@
     <Compile Include="BatchTaskForm.cs" />
     <Compile Include="AutoUpdate.cs" />
     <Compile Include="ReleaseNotes.cs" />
+    <Compile Include="NameSourceExport.cs" />
     <!-- ビルド.ps1 がビルドごとに作る版情報（無い場合は版なしでビルドされ、自動更新確認は動かない） -->
     <Compile Include="VersionInfo.g.cs" Condition="Exists('VersionInfo.g.cs')" />
     <None Include="App.config" />
