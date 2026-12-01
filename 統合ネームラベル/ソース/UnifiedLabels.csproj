@@ -56,15 +56,12 @@
     <Compile Include="Program.cs" />
     <Compile Include="BarcodeRenderer.cs" />
     <Compile Include="UserFeatures.cs" />
-    <Compile Include="CatalogVerification.cs" />
     <Compile Include="LabelCatalog.cs" />
-    <Compile Include="AdditionalCatalog.cs" />
     <Compile Include="GenericLabel.cs" />
     <Compile Include="BatchTasks.cs" />
     <Compile Include="BatchTaskForm.cs" />
     <Compile Include="AutoUpdate.cs" />
     <Compile Include="ReleaseNotes.cs" />
-    <Compile Include="NameSourceExport.cs" />
     <Compile Include="NameSourceClient.cs" />
     <Compile Include="NameSourceLoader.cs" />
     <EmbeddedResource Include="internal-ca.cer" />

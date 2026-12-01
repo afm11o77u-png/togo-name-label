@@ -395,7 +395,7 @@ namespace UnifiedLabels
                 return new NameSourceFetchResult
                 {
                     Success = false,
-                    ErrorMessage = reason + "\r\n保存済みキャッシュもないため、ラベル定義を読み込めません。"
+                    ErrorMessage = "指示書デスクに接続できないためラベル定義を読み込めません。\r\n" + reason
                 };
             }
             catch (Exception ex)
@@ -409,7 +409,7 @@ namespace UnifiedLabels
                 return new NameSourceFetchResult
                 {
                     Success = false,
-                    ErrorMessage = "ラベル定義を取得できませんでした（" + ex.Message + "）。"
+                    ErrorMessage = "指示書デスクに接続できないためラベル定義を読み込めません。\r\n" + ex.Message
                 };
             }
         }
