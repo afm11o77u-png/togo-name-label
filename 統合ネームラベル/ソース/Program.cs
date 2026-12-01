@@ -252,6 +252,8 @@ namespace UnifiedLabels
         readonly Label codeHyphen1 = new Label(), codeHyphen2 = new Label();
         const int CodePartWidth = 60, CodeHyphenWidth = 20;
         readonly Label headerLabel = new Label(), roleLabel = new Label(), status = new Label(), guide = new Label();
+        readonly Label formatMemo = new Label();
+        readonly ToolTip formatMemoTip = new ToolTip();
         readonly Label smallPlacement = new Label(), largePlacement = new Label(), garmentSummary = new Label();
         readonly Label personLabel = new Label(), numberLabel = new Label(), personSpaceNote = new Label();
         readonly NumericUpDown headerFont = new NumericUpDown(), roleFont = new NumericUpDown(), personFont = new NumericUpDown(), numberFont = new NumericUpDown();
@@ -343,6 +345,13 @@ public MainForm(string settingsFile)
             PopulateKindsCombo();
             formats.DropDownWidth=480;
             Controls.Add(Caption("ラベル形式",LeftX,FormatCaptionTop)); Field(formats,LeftX,FormatFieldTop,300);
+            formatMemo.Left=LeftX; formatMemo.Top=FormatFieldTop+FieldHeight+4; formatMemo.Width=300; formatMemo.Height=18;
+            formatMemo.AutoSize=false; formatMemo.AutoEllipsis=true;
+            formatMemo.Font=new Font("Yu Gothic UI", 8.5f);
+            formatMemo.ForeColor=Color.FromArgb(40, 72, 112);
+            formatMemo.Visible=false;
+            Controls.Add(formatMemo);
+            formatMemoTip.AutoPopDelay=15000; formatMemoTip.InitialDelay=300; formatMemoTip.ReshowDelay=100; formatMemoTip.ShowAlways=true;
             headerLabel.Text="会社名 / 部署"; Field(headerLabel,LeftX,HeaderLabelTop,300); Field(header,LeftX,HeaderFieldTop,FieldWidth);
             // 部署は一覧から選ぶほか直接入力も可（入力中は一覧から候補を表示）
             department.DropDownStyle=ComboBoxStyle.DropDown; department.AutoCompleteMode=AutoCompleteMode.SuggestAppend; department.AutoCompleteSource=AutoCompleteSource.ListItems; department.MaxLength=40; Field(department,LeftX,HeaderFieldTop,FieldWidth); department.Visible=false;
@@ -620,10 +629,30 @@ public MainForm(string settingsFile)
                 headerFont,roleFont,personFont,lowerPersonFont,numberFont,headerFontUnit,roleFontUnit,personFontUnit,lowerPersonFontUnit,numberFontUnit})
                 c.BringToFront();
         }
+        void UpdateFormatMemo(LabelSpec spec) {
+            string raw = (spec != null && spec.Memo != null) ? spec.Memo.Trim() : "";
+            if(raw.Length == 0) {
+                formatMemo.Visible = false;
+                formatMemo.Text = "";
+                formatMemoTip.SetToolTip(formatMemo, "");
+                return;
+            }
+            string full = raw.Replace("\r\n", "\n").Replace("\r", "\n").Replace("\n", "\r\n");
+            string display = "注釈：" + full;
+            int lineH = TextRenderer.MeasureText("あ", formatMemo.Font).Height;
+            int maxH = lineH * 2 + 2;
+            Size measured = TextRenderer.MeasureText(display, formatMemo.Font, new Size(formatMemo.Width, 0), TextFormatFlags.WordBreak);
+            formatMemo.Top = formats.Bottom + 4;
+            formatMemo.Height = Math.Min(maxH, Math.Max(lineH + 2, measured.Height + 2));
+            formatMemo.Text = display;
+            formatMemo.Visible = true;
+            formatMemoTip.SetToolTip(formatMemo, full);
+        }
         /// <summary>表示中の入力行を上から積み、PreferredHeight 後も見出しと枠が被らない行間を確保する。</summary>
         void LayoutInputStack(LabelSpec spec) {
+            UpdateFormatMemo(spec);
             const int noteHeight = 14;
-            int y = HeaderLabelTop;
+            int y = formatMemo.Visible ? (formatMemo.Bottom + 8) : HeaderLabelTop;
             bool colorWithDept = colorDepartment.Visible && department.Visible;
             // 上段自由入力＋色区分（OptionalHeading など）：色コンボは役職行
             bool colorWithHeader = colorDepartment.Visible && header.Visible && !department.Visible && !role.Visible && roleLabel.Visible;
