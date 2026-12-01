@@ -216,7 +216,7 @@ namespace UnifiedLabels {
 {"十勝ミートセンター","とかちみーとせんたー"},
 {"ベル・クール研究所","べるくーるけんきゅうじょ"}
   };
-  public static string CustomerReading(string name){string reading;return CustomerReadings.TryGetValue(name,out reading)?reading:name;}
+  public static string CustomerReading(string name){string reading;if(TryDynamicReading(name,out reading))return reading;return CustomerReadings.TryGetValue(name,out reading)?reading:name;}
   public static string[] SortedCustomers(){
    var visible=new List<string>();
    foreach(string name in Customers) if(!IsHiddenCustomerName(name)) visible.Add(name);

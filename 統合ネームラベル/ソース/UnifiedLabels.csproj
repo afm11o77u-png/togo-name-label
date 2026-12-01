@@ -42,6 +42,7 @@
     <Reference Include="System.Drawing" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.Security" />
     <!-- 当面は新旧比較・実機確認のため同梱 DLL を残す（この変更では削除しない） -->
     <Reference Include="DotNetBarcode">
       <HintPath>..\DotNetBarcode.dll</HintPath>
@@ -64,6 +65,9 @@
     <Compile Include="AutoUpdate.cs" />
     <Compile Include="ReleaseNotes.cs" />
     <Compile Include="NameSourceExport.cs" />
+    <Compile Include="NameSourceClient.cs" />
+    <Compile Include="NameSourceLoader.cs" />
+    <EmbeddedResource Include="internal-ca.cer" />
     <!-- ビルド.ps1 がビルドごとに作る版情報（無い場合は版なしでビルドされ、自動更新確認は動かない） -->
     <Compile Include="VersionInfo.g.cs" Condition="Exists('VersionInfo.g.cs')" />
     <None Include="App.config" />

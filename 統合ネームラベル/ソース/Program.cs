@@ -62,7 +62,10 @@ namespace UnifiedLabels
             try {
                 g.PageUnit=GraphicsUnit.Inch;
                 g.ScaleTransform(0.01f,0.01f);
-                if(kind==1 || (kind>=4 && !LabelCatalog.Items[kind].Small && LabelCatalog.Items[kind].Layout!="QR")) { g.RotateTransform(-90); g.TranslateTransform(-pageBounds.Height,0); }
+                bool rotate = (kind >= 0 && kind < LabelCatalog.Items.Length && LabelCatalog.Items[kind].RotatePrintOverride.HasValue)
+                    ? LabelCatalog.Items[kind].RotatePrintOverride.Value
+                    : (kind == 1 || (kind >= 4 && !LabelCatalog.Items[kind].Small && LabelCatalog.Items[kind].Layout != "QR"));
+                if(rotate) { g.RotateTransform(-90); g.TranslateTransform(-pageBounds.Height,0); }
                 g.TranslateTransform((float)offset.X/.254f,(float)offset.Y/.254f);
                 Draw(g,kind,d);
             } finally { g.Restore(state); }
@@ -237,7 +240,7 @@ namespace UnifiedLabels
                 customers.SelectedItem=value<0?null:LabelCatalog.Customers[value];
             }
         }
-        readonly int[] lastFormats=new int[LabelCatalog.Customers.Length];
+        int[] lastFormats=new int[LabelCatalog.Customers.Length];
         readonly TextBox header = new TextBox(), role = new TextBox(), person = new TextBox(), number = new TextBox();
         // 十勝大福本舗の大ネーム（SeparateNameLines）だけ下段を別欄にする。保存値は person に結合、LowerName に下段。
         readonly TextBox lowerPerson = new TextBox();
@@ -271,7 +274,10 @@ namespace UnifiedLabels
         readonly PictureBox preview = new PictureBox();
         readonly PictureBox sample = new PictureBox();
         readonly PrintDocument document = new PrintDocument();
-        readonly LabelData[] drafts = new LabelData[LabelCatalog.Items.Length];
+        LabelData[] drafts = new LabelData[LabelCatalog.Items.Length];
+        readonly Label sourceStatus = new Label();
+        bool isPrinting;
+        NameSourceFetchResult lastSourceResult;
         int active = -1;
         bool changing;
         static Label Caption(string s, int x, int y) { return new Label {Text=s,Left=x,Top=y,Width=280,Height=18}; }
@@ -328,6 +334,14 @@ public MainForm(string settingsFile)
             // 今のラベル定義を指示書デスク「ネーム情報（ソース）」取り込み用の JSON に書き出す（表示・印刷は変えない）。
             Button exportNameSource=new Button {Text="ネーム情報へ書き出し"}; Field(exportNameSource,GenericLeft,CustomerCaptionTop+(FieldHeight+4)*2,GenericWidth);
             exportNameSource.Click+=delegate { NameSourceExport.Run(this); };
+            Button reloadSource=new Button {Text="再読み込み"}; Field(reloadSource,GenericLeft,CustomerCaptionTop+(FieldHeight+4)*3,GenericWidth);
+            reloadSource.Click+=delegate { ReloadNameSource(); };
+            Button changeApiKey=new Button {Text="APIキー変更"}; Field(changeApiKey,GenericLeft,CustomerCaptionTop+(FieldHeight+4)*4,GenericWidth);
+            changeApiKey.Click+=delegate { ChangeApiKeyAndReload(); };
+            sourceStatus.SetBounds(GenericLeft, CustomerCaptionTop+(FieldHeight+4)*5+4, GenericWidth, 68);
+            sourceStatus.Font=new Font("Yu Gothic UI", 8f);
+            sourceStatus.ForeColor=Color.FromArgb(60, 80, 65);
+            Controls.Add(sourceStatus);
             // メイン顧客欄：DropDown で直接入力し、Matches（名前・読み）で候補を絞る（別ダイアログ不要）
             formats.DropDownStyle=ComboBoxStyle.DropDownList;
             customers.DropDownStyle=ComboBoxStyle.DropDown;
@@ -335,8 +349,7 @@ public MainForm(string settingsFile)
             FillCustomerItems("");
             customers.MaxDropDownItems=20; customers.IntegralHeight=false; customers.DropDownHeight=320;
             kinds.DropDownStyle = printers.DropDownStyle = papers.DropDownStyle = ComboBoxStyle.DropDownList;
-            kinds.Items.AddRange(LabelRenderer.Titles);
-            for(int i=4;i<LabelCatalog.Items.Length;i++) kinds.Items.Add(LabelCatalog.Items[i].Format);
+            PopulateKindsCombo();
             formats.DropDownWidth=480;
             Controls.Add(Caption("ラベル形式",LeftX,FormatCaptionTop)); Field(formats,LeftX,FormatFieldTop,300);
             headerLabel.Text="会社名 / 部署"; Field(headerLabel,LeftX,HeaderLabelTop,300); Field(header,LeftX,HeaderFieldTop,FieldWidth);
@@ -567,7 +580,7 @@ public MainForm(string settingsFile)
             papers.SelectedIndexChanged += delegate { if(!changing && papers.SelectedItem != null) { document.DefaultPageSettings.PaperSize=(PaperSize)papers.SelectedItem; UpdatePreview(); } };
             page.Click += delegate { Safe(delegate { using(PageSetupDialog dlg = new PageSetupDialog {Document=document,EnableMetric=true}) { dlg.ShowDialog(this); SyncPrinter(); } }); };
             proof.Click += delegate { if(Check()) Safe(delegate { using(PrintPreviewDialog dlg = new PrintPreviewDialog {Document=document,Width=1050,Height=760}) dlg.ShowDialog(this); }); };
-            print.Click += delegate { if(Check()) Safe(delegate { print.Enabled=false; try { document.PrinterSettings.Copies=(short)copies.Value; document.Print(); status.Text="印刷データをプリンターへ送信しました。"; } finally { print.Enabled=true; } }); };
+            print.Click += delegate { if(Check()) Safe(delegate { isPrinting=true; print.Enabled=false; try { document.PrinterSettings.Copies=(short)copies.Value; document.Print(); status.Text="印刷データをプリンターへ送信しました。"; } finally { print.Enabled=true; isPrinting=false; } }); };
             addTask.Click += delegate { Safe(AddCurrentToBatchTasks); };
             openTasks.Click += delegate { Safe(OpenBatchTasks); };
             document.PrintPage += PrintPage;
@@ -980,12 +993,17 @@ public MainForm(string settingsFile)
         }
         /// <summary>氏名欄の最大文字数（ネーム情報書き出しでも同じ値を使う）。</summary>
         internal static int PersonInputMaxLength(LabelSpec spec) {
+            if(spec.PersonMaxLengthOverride>0) return spec.PersonMaxLengthOverride;
             return spec.ManualLabelColor || spec.Customer==18 || spec.Reading=="ローマ字" || spec.Reading=="半角カタカナ"?100:spec.Layout=="FreeText"?40:20;
         }
         /// <summary>注記の帯（貼り付け先の下の行）を出す形式か（ネーム情報書き出しでも同じ値を使う）。</summary>
-        internal static bool ShowsNoteBand(LabelSpec spec) { return !(spec.Customer==10 || spec.Customer==14); }
+        internal static bool ShowsNoteBand(LabelSpec spec) {
+            if(spec.ShowNoteBandOverride.HasValue) return spec.ShowNoteBandOverride.Value;
+            return !(spec.Customer==10 || spec.Customer==14);
+        }
         int NumberInputMaxLength(LabelSpec spec, int yotsubaDigitCount) {
             if(active<2) return yotsubaDigitCount+1;
+            if(spec.NumberMaxLengthOverride>0) return spec.NumberMaxLengthOverride;
             if(active<4) return LabelRenderer.NumberLimits[active];
             if(spec.Layout=="QR") return 6;
             if(spec.Layout=="CompanyCodeName") return LabelCatalog.CompanyCodeNumberMaxLength;
@@ -1353,10 +1371,139 @@ public MainForm(string settingsFile)
         }
         void OpenBatchTasks()
         {
-            BatchTaskStore store=new BatchTaskStore(BatchTaskStore.DefaultPath());
-            using(BatchTaskForm dlg=new BatchTaskForm(store,EnrichBatchTaskFromUi,new PrintDocumentBatchJobSender()))
-                dlg.ShowDialog(this);
+            isPrinting = true;
+            try {
+                BatchTaskStore store=new BatchTaskStore(BatchTaskStore.DefaultPath());
+                using(BatchTaskForm dlg=new BatchTaskForm(store,EnrichBatchTaskFromUi,new PrintDocumentBatchJobSender()))
+                    dlg.ShowDialog(this);
+            } finally { isPrinting = false; }
             UpdatePreview();
+        }
+        void PopulateKindsCombo()
+        {
+            kinds.Items.Clear();
+            for(int i=0; i<LabelCatalog.Items.Length; i++) {
+                if(i<4 && !LabelCatalog.UsingDynamicCatalog) kinds.Items.Add(LabelRenderer.Titles[i]);
+                else kinds.Items.Add(LabelCatalog.Items[i].Format ?? "");
+            }
+        }
+        public void SetInitialSourceResult(NameSourceFetchResult result)
+        {
+            lastSourceResult = result;
+            UpdateSourceStatusLabel();
+            if(result != null && result.FromCache) {
+                string dt = result.FetchedAt.HasValue ? result.FetchedAt.Value.ToLocalTime().ToString("yyyy/MM/dd HH:mm") : "不明";
+                status.Text = "サーバーへ接続できなかったため、保存済みキャッシュを使用しています（最終取得: " + dt + "）。";
+            }
+        }
+        void UpdateSourceStatusLabel()
+        {
+            if(lastSourceResult == null) { sourceStatus.Text = ""; return; }
+            string dt = lastSourceResult.FetchedAt.HasValue
+                ? lastSourceResult.FetchedAt.Value.ToLocalTime().ToString("yyyy/MM/dd HH:mm")
+                : "不明";
+            if(lastSourceResult.FromCache) {
+                sourceStatus.ForeColor = Color.FromArgb(160, 70, 0);
+                sourceStatus.Text = "キャッシュ使用中\r\n最終取得:\r\n" + dt;
+            } else {
+                sourceStatus.ForeColor = Color.FromArgb(40, 95, 50);
+                sourceStatus.Text = "最新データ\r\n最終取得:\r\n" + dt;
+            }
+        }
+        void ReloadNameSource()
+        {
+            if(isPrinting) {
+                MessageBox.Show(this, "印刷中は再読み込みできません。印刷が終わってから実行してください。", "再読み込み", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            string apiKey = NameSourceClient.LoadApiKey();
+            if(string.IsNullOrEmpty(apiKey)) {
+                string entered;
+                if(!NameSourceClient.PromptApiKey(this, false, out entered)) return;
+                NameSourceClient.SaveApiKey(entered);
+                apiKey = entered;
+            }
+            Cursor prevCursor = Cursor;
+            Cursor = Cursors.WaitCursor;
+            try {
+                NameSourceFetchResult res = NameSourceClient.Fetch(apiKey);
+                if(!res.Success) {
+                    MessageBox.Show(this, res.ErrorMessage, "再読み込み", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                if(isPrinting) return;
+                LoadedCatalog loaded = NameSourceLoader.ParseJson(res.Json);
+                if(isPrinting) return;
+                ApplyReloadedCatalog(loaded, res);
+            } catch(Exception ex) {
+                MessageBox.Show(this, "再読み込みに失敗しました。\r\n" + ex.Message, "再読み込み", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            } finally {
+                Cursor = prevCursor;
+            }
+        }
+        void ChangeApiKeyAndReload()
+        {
+            string entered;
+            if(!NameSourceClient.PromptApiKey(this, false, out entered)) return;
+            try {
+                NameSourceClient.SaveApiKey(entered);
+            } catch(Exception ex) {
+                MessageBox.Show(this, "APIキーを保存できませんでした。\r\n" + ex.Message, "APIキーの変更", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            if(!isPrinting) ReloadNameSource();
+            else status.Text = "APIキーを保存しました。印刷が終わってから「再読み込み」を押してください。";
+        }
+        void ApplyReloadedCatalog(LoadedCatalog loaded, NameSourceFetchResult res)
+        {
+            string prevCustomer = active >= 0 && active < LabelCatalog.Items.Length && LabelCatalog.Items[active].Customer >= 0 && LabelCatalog.Items[active].Customer < LabelCatalog.Customers.Length
+                ? LabelCatalog.Customers[LabelCatalog.Items[active].Customer] : "";
+            string prevFormat = active >= 0 && active < LabelCatalog.Items.Length ? (LabelCatalog.Items[active].Format ?? "") : "";
+            LabelData prevData = active >= 0 && active < drafts.Length ? Current() : null;
+
+            LabelCatalog.ApplyDynamicCatalog(loaded);
+            lastFormats = new int[LabelCatalog.Customers.Length];
+            drafts = new LabelData[LabelCatalog.Items.Length];
+            for(int i=0; i<drafts.Length; i++) drafts[i] = new LabelData { Header = LabelCatalog.Items[i].Heading };
+
+            int nextKind = 0;
+            if(!string.IsNullOrEmpty(prevCustomer)) {
+                int cIdx = Array.IndexOf(LabelCatalog.Customers, prevCustomer);
+                if(cIdx >= 0 && !LabelCatalog.IsHiddenCustomer(cIdx)) {
+                    int[] cKinds = LabelCatalog.ForCustomer(cIdx);
+                    if(cKinds.Length > 0) {
+                        nextKind = cKinds[0];
+                        for(int i=0; i<cKinds.Length; i++) {
+                            if(LabelCatalog.Items[cKinds[i]].Format == prevFormat) { nextKind = cKinds[i]; break; }
+                        }
+                    }
+                }
+            }
+            if(prevData != null && nextKind >= 0 && nextKind < drafts.Length) drafts[nextKind] = prevData;
+
+            changing = true;
+            try {
+                PopulateKindsCombo();
+                FillCustomerItems("");
+                deptColor.Items.Clear();
+                deptColor.Items.AddRange(LabelCatalog.AllLabelColors());
+                active = -1;
+            } finally { changing = false; }
+
+            if(kinds.Items.Count > 0) {
+                kinds.SelectedIndex = Math.Min(nextKind, kinds.Items.Count - 1);
+                if(active < 0) SwitchKind();
+            }
+            lastSourceResult = res;
+            UpdateSourceStatusLabel();
+            string dt = res.FetchedAt.HasValue ? res.FetchedAt.Value.ToLocalTime().ToString("yyyy/MM/dd HH:mm") : "";
+            if(res.FromCache) {
+                status.Text = "サーバーへ接続できなかったためキャッシュを維持しています（最終取得: " + dt + "）。";
+            } else if(res.NotModified) {
+                status.Text = "最新の状態です（変更なし・" + dt + "）。";
+            } else {
+                status.Text = "ラベル定義を再読み込みしました（" + LabelCatalog.Items.Length + "形式・" + dt + "）。";
+            }
         }
         BatchTask CreateBatchTaskFromUi(int kind, LabelData data)
         {
@@ -1936,7 +2083,40 @@ public MainForm(string settingsFile)
                     BatchVerification.Run(args[1]);
                     return 0;
                 }
+                bool isVerifyMode = args.Length >= 1 && args[0].StartsWith("--verify");
+                NameSourceFetchResult startupSource = null;
+                if(!isVerifyMode) {
+                    NameSourceClient.EnsureTlsConfigured();
+                    string apiKey = NameSourceClient.LoadApiKey();
+                    NameSourceFetchResult cachedCheck;
+                    if(string.IsNullOrEmpty(apiKey) && !NameSourceClient.TryLoadCache(out cachedCheck)) {
+                        string entered;
+                        if(NameSourceClient.PromptApiKey(null, true, out entered)) {
+                            NameSourceClient.SaveApiKey(entered);
+                            apiKey = entered;
+                        }
+                    }
+                    startupSource = NameSourceClient.Fetch(apiKey);
+                    if(!startupSource.Success && startupSource.Unauthorized) {
+                        string entered;
+                        if(NameSourceClient.PromptApiKey(null, false, out entered)) {
+                            NameSourceClient.SaveApiKey(entered);
+                            startupSource = NameSourceClient.Fetch(entered);
+                        }
+                    }
+                    if(!startupSource.Success) {
+                        MessageBox.Show(
+                            startupSource.ErrorMessage + "\r\n\r\n指示書デスクのサーバー接続と APIキーを確認してから、もう一度起動してください。",
+                            "ラベル定義の読み込みエラー",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Error);
+                        return 1;
+                    }
+                    LoadedCatalog loaded = NameSourceLoader.ParseJson(startupSource.Json);
+                    LabelCatalog.ApplyDynamicCatalog(loaded);
+                }
                 using(MainForm form=new MainForm(settings)) {
+                    if(startupSource != null) form.SetInitialSourceResult(startupSource);
                     if(args.Length==2 && args[0]=="--verify") form.Verify(args[1]);
                     else if(args.Length==2 && args[0]=="--verify-layout") form.VerifyLayoutUpdates(args[1]);
                     else if(args.Length==2 && args[0]=="--verify-features") form.VerifyFeatures(args[1]);

@@ -47,6 +47,13 @@ namespace UnifiedLabels
         // 中・下段の左右揃え（上段は IndentUpper）。
         public StringAlignment MiddleAlign=StringAlignment.Center, LowerAlign=StringAlignment.Center;
         public string ColorGuide="", InputCaption="", SettingsIdentity="";
+        // API(spec)から読み込んだ拡張・例外プロパティ（直書きの番号分岐をspec値で置換）
+        public bool HasApiSpec;
+        public string DefaultColor="", RendererKind="", GarmentSummaryOverride="";
+        public bool? ShowNoteBandOverride, RotatePrintOverride, DepartmentFreeInputOverride, GroupAffectsPrintOverride;
+        public int PersonMaxLengthOverride, NumberMaxLengthOverride;
+        public float DefaultHeadingPtOverride, DefaultRolePtOverride;
+        public string[] ManualColorsOverride, ColorDepartmentsOverride, DepartmentColorsOverride;
         // Legacy, Name, Surname, HeadingName, NumberName, SplitNumber
         public string Layout;
         public LabelSpec(int customer,string format,bool small,string layout,string family,string placement,string heading,string note,bool white)
@@ -163,18 +170,49 @@ namespace UnifiedLabels
             upper=space<0?person:person.Substring(0,space).Trim();
             lower=space<0?"":person.Substring(space+1).Trim();
         }
+        public static bool UsingDynamicCatalog { get; private set; }
+        static Dictionary<string, string> DynamicReadings = new Dictionary<string, string>();
+        static HashSet<string> DynamicHiddenNames = new HashSet<string>();
+        static HashSet<int> DynamicHiddenIndices = new HashSet<int>();
+
+        public static bool TryDynamicReading(string name, out string reading)
+        {
+            reading = null;
+            if (!UsingDynamicCatalog || string.IsNullOrEmpty(name)) return false;
+            return DynamicReadings.TryGetValue(name, out reading);
+        }
+
+        public static void ApplyDynamicCatalog(LoadedCatalog loaded)
+        {
+            if (loaded == null || loaded.Items == null || loaded.Items.Length == 0)
+                throw new InvalidOperationException("適用するラベル定義が空です。");
+            Customers = loaded.Customers ?? new string[0];
+            Items = loaded.Items;
+            DynamicReadings = loaded.Readings ?? new Dictionary<string, string>();
+            DynamicHiddenNames = loaded.HiddenCustomerNames ?? new HashSet<string>();
+            DynamicHiddenIndices = loaded.HiddenCustomerIndices ?? new HashSet<int>();
+            UsingDynamicCatalog = true;
+        }
+
         /// <summary>顧客選択肢から除外する（契約終了・重複統合）。配列位置は維持。</summary>
         public static bool IsHiddenCustomer(int customer) {
             if(customer<0 || customer>=Customers.Length) return true;
+            if(UsingDynamicCatalog) {
+                if(DynamicHiddenIndices.Contains(customer)) return true;
+                string dn=Customers[customer];
+                return string.IsNullOrEmpty(dn) || DynamicHiddenNames.Contains(dn);
+            }
             string name=Customers[customer];
             return name=="ホワイトファーム" || name=="あすかHOUSE" || name=="日綜中垣病院" || name=="日通帯広運輸";
         }
         public static bool IsHiddenCustomerName(string name) {
+            if(UsingDynamicCatalog) return string.IsNullOrEmpty(name) || DynamicHiddenNames.Contains(name);
             return name=="ホワイトファーム" || name=="あすかHOUSE" || name=="日綜中垣病院" || name=="日通帯広運輸";
         }
-        public static readonly string[] Customers=CreateCustomers();
+        public static string[] Customers=CreateCustomers();
         public static string[] DepartmentNames(int kind) {
             if(Items[kind].Departments!=null) return Items[kind].Departments;
+            if(Items[kind].HasApiSpec) return null;
             if(kind==3) return new string[]{"製造課 冷食","製造課 ハムソー","工務課","商品開発課","生産管理課","総務課","調達課","品質保証部"};
             if(kind==21) return new string[]{"製造課(加工)","製造課(食肉)"};
             if(kind==25 || kind==26) return new string[]{"と畜場","加工場"};
@@ -207,6 +245,7 @@ namespace UnifiedLabels
         /// <summary>部署で色が決まる形式か（部署の直接入力を許可する対象）。性別・区分などは対象外。</summary>
         public static bool DepartmentColorFreeInput(int kind) {
             LabelSpec s=Items[kind];
+            if(s.DepartmentFreeInputOverride.HasValue) return s.DepartmentFreeInputOverride.Value;
             if(s.Layout=="CohortName" || s.Layout=="SizeNumber") return false;
             if(s.ColorFromDepartment) return DepartmentNames(kind)!=null;
             return s.Groups!=null && s.Groups.Length>0 && s.ColorCaption=="部署";
@@ -280,18 +319,20 @@ namespace UnifiedLabels
             string[] groups=ColorGroups(kind);
             // 未選択は「未指定」（白ラベル指定とは別。Swatch は中立の白背景のみ）
             if(groups.Length>0) { int n=Array.IndexOf(groups,SelectedGroup(kind,d)); if(n<0 && IsUnlistedDepartment(kind,d)) return string.IsNullOrEmpty(d.CustomColor)?"未指定":d.CustomColor; return n<0?"未指定":GroupColors(kind)[n]; }
-            if(kind==20 || kind==23 || kind==24) return "緑";
+            if(Items[kind].HasApiSpec && !string.IsNullOrEmpty(Items[kind].DefaultColor)) return Items[kind].DefaultColor;
+            if(!Items[kind].HasApiSpec && (kind==20 || kind==23 || kind==24)) return "緑";
             return Items[kind].White?"白":"先方から指定";
         }
         /// <summary>Groups の値が印字内容にも使われるか（色確認専用なら false）。</summary>
         public static bool ColorGroupAffectsPrint(int kind) {
             LabelSpec s=Items[kind];
+            if(s.GroupAffectsPrintOverride.HasValue) return s.GroupAffectsPrintOverride.Value;
             // SizeNumber: サイズ文字列が印字。CohortName: 期生が印字。ColorFromDepartment: 部署が印字。
             return s.Layout=="SizeNumber" || s.Layout=="CohortName" || s.ColorFromDepartment;
         }
         public static Color Swatch(string name) { name=name.Replace("?","").Replace("？","").Trim();return name=="青"?Color.LightSkyBlue:name=="緑"?Color.LightGreen:name=="赤"?Color.LightCoral:name=="黄"?Color.LightYellow:name=="オレンジ"?Color.PeachPuff:Color.White; }
         const string R="HG丸ｺﾞｼｯｸM-PRO", P="MS PGothic";
-        public static readonly LabelSpec[] Items=CreateItems();
+        public static LabelSpec[] Items=CreateItems();
         public static int[] ForCustomer(int customer)
         { List<int> found=new List<int>(); for(int i=0;i<Items.Length;i++) if(Items[i].Customer==customer) found.Add(i); return found.ToArray(); }
         /// <summary>複数形式の顧客向け。Placement の衣類側と形式名（大/小ネーム等）から「白衣：大ネーム　白下：小ネーム」を組み立てる。1形式のみは空。</summary>
@@ -299,6 +340,8 @@ namespace UnifiedLabels
         {
             int[] ids=ForCustomer(customer);
             if(ids.Length<=1) return "";
+            if(Items[ids[0]].HasApiSpec && !string.IsNullOrEmpty(Items[ids[0]].GarmentSummaryOverride))
+                return Items[ids[0]].GarmentSummaryOverride;
             List<string> parts=new List<string>();
             HashSet<string> seen=new HashSet<string>();
             foreach(int id in ids) {
@@ -475,6 +518,7 @@ namespace UnifiedLabels
             return userPt;
         }
         public static float DefaultHeadingPt(LabelSpec s) {
+            if(s.DefaultHeadingPtOverride>0) return s.DefaultHeadingPtOverride;
             if(s.HeadingFont>0) return s.HeadingFont;
             if(s.Layout=="HeadingName") return 12;
             if(s.Layout=="NumberName" || s.Layout=="CompanyCodeName" || s.Layout=="CohortName") return 18;
@@ -512,6 +556,7 @@ namespace UnifiedLabels
             return GenericSize(s.Small,name);
         }
         public static float DefaultRolePt(LabelSpec s) {
+            if(s.DefaultRolePtOverride>0) return s.DefaultRolePtOverride;
             if(s.Layout=="DeptFurigana") return 28;
             if(s.Layout=="DeptRoleName") return 24;
             if(s.Layout=="StarRoman") return 26;
