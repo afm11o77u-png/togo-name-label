@@ -16,7 +16,7 @@ namespace UnifiedLabels
     /// </summary>
     public static class BarcodeRenderer
     {
-        /// <summary>だるま食品 Code39 で許可する文字（現行 Validate と同じ）。</summary>
+        /// <summary>Code39 で許可する文字（現行 Validate と同じ）。</summary>
         public const string Code39AllowedChars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-. $/+%";
 
         public static bool IsCode39ContentAllowed(string value)
@@ -28,8 +28,8 @@ namespace UnifiedLabels
         }
 
         /// <summary>レガシー形式 kind 0〜3 のバーコードを、従来どおりの位置・大きさで描画する。</summary>
-        /// <param name="umiosQrLeft">kind=3（Umios 大ネームQR）の描画 X。未指定時は 15（従来）。社員番号中心合わせ時は呼び出し側で算出。</param>
-        public static void DrawForLabel(Graphics g, int kind, string number, float umiosQrLeft = 15f)
+        /// <param name="qrLeft">kind=3（大ネームQR）の描画 X。未指定時は 15（従来）。社員番号中心合わせ時は呼び出し側で算出。</param>
+        public static void DrawForLabel(Graphics g, int kind, string number, float qrLeft = 15f)
         {
             if (String.IsNullOrWhiteSpace(number)) return;
             if (kind == 2)
@@ -42,7 +42,7 @@ namespace UnifiedLabels
             if (kind == 3)
             {
                 using (Bitmap bmp = CreateQr(number, 60, 60))
-                    g.DrawImage(bmp, umiosQrLeft, 100, 60, 60);
+                    g.DrawImage(bmp, qrLeft, 100, 60, 60);
                 return;
             }
             if (kind == 0 || kind == 1)
@@ -148,7 +148,7 @@ namespace UnifiedLabels
                 log.AppendLine("OK: " + message);
             }
 
-            // よつ葉小/大で使う QR（200→縮小描画）と Umios 直描画 60x60
+            // 旧形式0/1の QR（200→縮小描画）と 旧形式3の直描画 60x60
             string[] qrSamples = { "Y12345", "Y1234", "123456" };
             foreach (string sample in qrSamples)
             {
@@ -164,7 +164,7 @@ namespace UnifiedLabels
                 }
             }
 
-            // だるま Code39（許可文字セットの代表）
+            // 旧形式2 Code39（許可文字セットの代表）
             string[] code39Samples = { "00123", "ABC-12", "A B$%/+" };
             foreach (string sample in code39Samples)
             {

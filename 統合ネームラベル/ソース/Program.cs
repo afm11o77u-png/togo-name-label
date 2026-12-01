@@ -14,11 +14,11 @@ namespace UnifiedLabels
         public int EmphasisStart = -1, EmphasisLength;
         public string ColorDepartment = "";
         public string Header = "", Role = "", Person = "", Number = "";
-        /// <summary>別欄形式（十勝大福本舗の大ネーム）の下段。HasLowerName が false の旧データは Person を最初のスペースで分ける。</summary>
+        /// <summary>別欄形式の下段。HasLowerName が false の旧データは Person を最初のスペースで分ける。</summary>
         public string LowerName = "";
         /// <summary>LowerName を保存した新しいデータ（空の下段も含む）。</summary>
         public bool HasLowerName;
-        /// <summary>部署横に併記する任意役職（ふりがな用 Role とは別。明日佳・東苗穂など）。</summary>
+        /// <summary>部署横に併記する任意役職（ふりがな用 Role とは別）。</summary>
         public string Title = "";
         /// <summary>一覧にない部署、または手動ラベル色の形式で選んだラベル色（タスク用）。未選択は空。</summary>
         public string CustomColor = "";
@@ -31,7 +31,7 @@ namespace UnifiedLabels
 
     public static class LabelRenderer
     {
-        public static readonly string[] Titles = { "よつ葉乳業（小ネーム）", "よつ葉乳業（大ネーム）", "だるま食品", "Umios Hokkaido 札幌工場" };
+        public static readonly string[] Titles = { "旧形式0（小ネーム）", "旧形式1（大ネーム）", "旧形式2（Code39）", "旧形式3（QR）" };
         public static readonly int[] NumberLimits = { 5, 5, 8, 6 };
         public static Size Canvas(int kind) { return kind == 0 ? new Size(222, 120) : new Size(370, 200); }
         static void Text(Graphics g, string value, string family, float points, float x, float y)
@@ -51,7 +51,7 @@ namespace UnifiedLabels
             {
                 if (String.IsNullOrWhiteSpace(d.Header)) return "従業員Noを入力してください。";
                 if (!BarcodeRenderer.IsCode39ContentAllowed(d.Number))
-                    return "だるまの社員番号には半角数字・英大文字・記号（- . 空白 $ / + %）を使用してください。";
+                    return "社員番号には半角数字・英大文字・記号（- . 空白 $ / + %）を使用してください。";
             }
             return null;
         }
@@ -117,10 +117,10 @@ namespace UnifiedLabels
             if (kind == 0) Text(g, d.Number, "Bahnschrift", LabelCatalog.PickFont(d.Digits==5?7:8, d.NumberFontSet, d.NumberFontPt), 154, 80);
             if (kind == 1) Text(g, d.Number, gothic, LabelCatalog.PickFont(d.Digits==5?9:10, d.NumberFontSet, d.NumberFontPt), 254, 160);
             if (kind == 2) Text(g, d.Number, gothic, LabelCatalog.PickFont(10, d.NumberFontSet, d.NumberFontPt), 110, 160);
-            // Umios 札幌（kind=3）／十勝（Layout=QR→Draw(g,3)）:
+            // 旧形式 kind=3／Layout=QR（Draw(g,3)）:
             // 社員番号は従来どおり X=15・Y=160（動かさない）。QR 60×60 の横中央を数字の横中央
             // （6桁なら 3桁目と4桁目の間）に合わせるため、QR だけ左へずらす。部署・役職・氏名は未変更。
-            float umiosQrLeft = 15f;
+            float qrLeft = 15f;
             if (kind == 3)
             {
                 const float numberX = 15f;
@@ -132,13 +132,13 @@ namespace UnifiedLabels
                     if (!String.IsNullOrWhiteSpace(d.Number))
                     {
                         float numberW = g.MeasureString(d.Number, font, int.MaxValue, StringFormat.GenericTypographic).Width;
-                        umiosQrLeft = numberX + numberW / 2f - qrSize / 2f;
+                        qrLeft = numberX + numberW / 2f - qrSize / 2f;
                     }
                 }
             }
             if (String.IsNullOrWhiteSpace(d.Number)) return;
-            // QR / Code39 は BarcodeRenderer（ZXing.Net）へ集約。kind=3 は上で算出した umiosQrLeft を使う。
-            BarcodeRenderer.DrawForLabel(g, kind, d.Number, umiosQrLeft);
+            // QR / Code39 は BarcodeRenderer（ZXing.Net）へ集約。kind=3 は上で算出した qrLeft を使う。
+            BarcodeRenderer.DrawForLabel(g, kind, d.Number, qrLeft);
         }
     }
 
@@ -164,7 +164,7 @@ namespace UnifiedLabels
         /// <summary>ラベル色コンボの中身（cohort / manual / dept / 空）。形式が変わるまで選び直さない。</summary>
         string deptColorMode = "";
         int clientColorSlot;
-        // 色帯は最大6枚（3行×2列）。鱗幸など赤・緑・青・白・黄の5色凡例を表示するため4枚から拡張。
+        // 色帯は最大6枚（3行×2列）。5色凡例を表示するため4枚から拡張。
         readonly Label[] colorLegend = {new Label(),new Label(),new Label(),new Label(),new Label(),new Label()};
         readonly System.Collections.Generic.List<Control> footerControls=new System.Collections.Generic.List<Control>();
         int legendHeight;
@@ -242,12 +242,12 @@ namespace UnifiedLabels
         }
         int[] lastFormats=new int[LabelCatalog.Customers.Length];
         readonly TextBox header = new TextBox(), role = new TextBox(), person = new TextBox(), number = new TextBox();
-        // 十勝大福本舗の大ネーム（SeparateNameLines）だけ下段を別欄にする。保存値は person に結合、LowerName に下段。
+        // SeparateNameLines の形式だけ下段を別欄にする。保存値は person に結合、LowerName に下段。
         readonly TextBox lowerPerson = new TextBox();
         readonly Label lowerPersonLabel = new Label();
         readonly NumericUpDown lowerPersonFont = new NumericUpDown();
         readonly Label lowerPersonFontUnit = new Label();
-        // 函館みかど（CompanyCodeName）だけ番号を3欄にする。ハイフンはラベル。保存値は number に「1-3-6」。
+        // CompanyCodeName だけ番号を3欄にする。ハイフンはラベル。保存値は number に「1-3-6」。
         readonly TextBox numberPart1 = new TextBox(), numberPart2 = new TextBox(), numberPart3 = new TextBox();
         readonly Label codeHyphen1 = new Label(), codeHyphen2 = new Label();
         const int CodePartWidth = 60, CodeHyphenWidth = 20;
@@ -316,12 +316,6 @@ public MainForm(string settingsFile)
                 string detail=string.IsNullOrEmpty(preferences.BrokenBackupPath)?"":"\r\n\r\n退避ファイル:\r\n"+preferences.BrokenBackupPath;
                 MessageBox.Show("設定ファイルを読めなかったため、退避して初期設定で起動しました。"+detail,"設定の読み込み",MessageBoxButtons.OK,MessageBoxIcon.Information);
             }
-            preferences.RenameCustomer("弁釜札幌","弁釜本社/札幌/八軒/旭川/函館/ローズD/");
-            preferences.RenameCustomer("よつ葉根釧工場","よつ葉根釧/宗谷工場");
-            preferences.RenameCustomer("コープフーズ石狩食品工場","コープフーズ / 石狩食品工場");
-            preferences.RenameCustomer("札幌/白石/岩見沢/宮の森明日佳","札幌/桜台/白石/岩見沢/宮の沢明日佳");
-            preferences.RenameCustomer("札幌健診センター","札幌健診センター/札幌きたはち健診センター（健診衣）");
-            preferences.RenameCustomer("日綜中垣病院","日総中垣病院");
             for(int i=0;i<drafts.Length;i++) drafts[i]=new LabelData {Header=LabelCatalog.Items[i].Heading};
             Text = "統合ネームラベル"+(AutoUpdater.CurrentLabel==""?"":" "+AutoUpdater.CurrentLabel); Font = new Font("Yu Gothic UI", 9);
             AutoScaleMode = AutoScaleMode.Dpi; ClientSize = new Size(FormClientWidth, FormClientHeight);
@@ -331,14 +325,11 @@ public MainForm(string settingsFile)
             generic.Click+=delegate {using(GenericLabelForm dlg=new GenericLabelForm(preferences)) dlg.ShowDialog(this); UpdatePreview();};
             Button releaseNotes=new Button {Text="更新内容"}; Field(releaseNotes,GenericLeft,CustomerCaptionTop+FieldHeight+4,GenericWidth);
             releaseNotes.Click+=delegate { ReleaseNotes.Show(this); };
-            // 今のラベル定義を指示書デスク「ネーム情報（ソース）」取り込み用の JSON に書き出す（表示・印刷は変えない）。
-            Button exportNameSource=new Button {Text="ネーム情報へ書き出し"}; Field(exportNameSource,GenericLeft,CustomerCaptionTop+(FieldHeight+4)*2,GenericWidth);
-            exportNameSource.Click+=delegate { NameSourceExport.Run(this); };
-            Button reloadSource=new Button {Text="再読み込み"}; Field(reloadSource,GenericLeft,CustomerCaptionTop+(FieldHeight+4)*3,GenericWidth);
+            Button reloadSource=new Button {Text="再読み込み"}; Field(reloadSource,GenericLeft,CustomerCaptionTop+(FieldHeight+4)*2,GenericWidth);
             reloadSource.Click+=delegate { ReloadNameSource(); };
-            Button changeApiKey=new Button {Text="APIキー変更"}; Field(changeApiKey,GenericLeft,CustomerCaptionTop+(FieldHeight+4)*4,GenericWidth);
+            Button changeApiKey=new Button {Text="APIキー変更"}; Field(changeApiKey,GenericLeft,CustomerCaptionTop+(FieldHeight+4)*3,GenericWidth);
             changeApiKey.Click+=delegate { ChangeApiKeyAndReload(); };
-            sourceStatus.SetBounds(GenericLeft, CustomerCaptionTop+(FieldHeight+4)*5+4, GenericWidth, 68);
+            sourceStatus.SetBounds(GenericLeft, CustomerCaptionTop+(FieldHeight+4)*4+4, GenericWidth, 68);
             sourceStatus.Font=new Font("Yu Gothic UI", 8f);
             sourceStatus.ForeColor=Color.FromArgb(60, 80, 65);
             Controls.Add(sourceStatus);
@@ -354,8 +345,8 @@ public MainForm(string settingsFile)
             Controls.Add(Caption("ラベル形式",LeftX,FormatCaptionTop)); Field(formats,LeftX,FormatFieldTop,300);
             headerLabel.Text="会社名 / 部署"; Field(headerLabel,LeftX,HeaderLabelTop,300); Field(header,LeftX,HeaderFieldTop,FieldWidth);
             // 部署は一覧から選ぶほか直接入力も可（入力中は一覧から候補を表示）
-            department.DropDownStyle=ComboBoxStyle.DropDown; department.AutoCompleteMode=AutoCompleteMode.SuggestAppend; department.AutoCompleteSource=AutoCompleteSource.ListItems; department.MaxLength=40; department.Items.AddRange(new object[] {"製造課 冷食", "製造課 ハムソー", "工務課", "商品開発課", "生産管理課", "総務課", "調達課", "品質保証部"}); Field(department,LeftX,HeaderFieldTop,FieldWidth); department.Visible=false;
-            colorDepartment.DropDownStyle=ComboBoxStyle.DropDownList; colorDepartment.Items.AddRange(LabelCatalog.ColorDepartments); Field(colorDepartment,LeftX,HeaderFieldTop,FieldWidth); colorDepartment.Visible=false;
+            department.DropDownStyle=ComboBoxStyle.DropDown; department.AutoCompleteMode=AutoCompleteMode.SuggestAppend; department.AutoCompleteSource=AutoCompleteSource.ListItems; department.MaxLength=40; Field(department,LeftX,HeaderFieldTop,FieldWidth); department.Visible=false;
+            colorDepartment.DropDownStyle=ComboBoxStyle.DropDownList; Field(colorDepartment,LeftX,HeaderFieldTop,FieldWidth); colorDepartment.Visible=false;
             deptColorLabel.Text="ラベル色（一覧にない部署・タスク追加時に必要）"; Field(deptColorLabel,LeftX,RoleLabelTop,320); deptColorLabel.Visible=false;
             deptColor.DropDownStyle=ComboBoxStyle.DropDownList; deptColor.Items.AddRange(LabelCatalog.AllLabelColors()); Field(deptColor,LeftX,RoleFieldTop,FieldWidth); deptColor.Visible=false;
             jobTitleLabel.Text="役職（任意）"; Field(jobTitleLabel,LeftX,RoleLabelTop,300); jobTitleLabel.Visible=false;
@@ -634,7 +625,7 @@ public MainForm(string settingsFile)
             const int noteHeight = 14;
             int y = HeaderLabelTop;
             bool colorWithDept = colorDepartment.Visible && department.Visible;
-            // 上段自由入力＋色区分（鱗幸 OptionalHeading など）：色コンボは役職行
+            // 上段自由入力＋色区分（OptionalHeading など）：色コンボは役職行
             bool colorWithHeader = colorDepartment.Visible && header.Visible && !department.Visible && !role.Visible && roleLabel.Visible;
             bool colorAsHeader = colorDepartment.Visible && !department.Visible && !header.Visible;
             bool sizeNumber = spec.Layout == "SizeNumber";
@@ -741,9 +732,9 @@ public MainForm(string settingsFile)
             try {
                 LabelData d=active>=0?Current():null;
                 LabelSpec spec=d!=null?LabelCatalog.Items[active]:null;
-                // 弁釜実習生（期生）は常に表示。先頭の空欄＝期生の色。期生を変えたらその期生の色に自動で合わせる（記憶しない）。
+                // CohortName（期生）は常に表示。先頭の空欄＝期生の色。期生を変えたらその期生の色に自動で合わせる（記憶しない）。
                 bool cohort=spec!=null && spec.Layout=="CohortName";
-                // 小川商店・実習生用など。部署は不要で、形式を選んでいるあいだ常に出す。
+                // ManualLabelColor の形式。部署は不要で、形式を選んでいるあいだ常に出す。
                 bool manual=spec!=null && spec.ManualLabelColor;
                 bool show=d!=null && (cohort || manual || LabelCatalog.IsUnlistedDepartment(active,d));
                 string mode=!show?"":cohort?"cohort":manual?"manual":"dept";
@@ -902,7 +893,7 @@ public MainForm(string settingsFile)
             formats.Enabled=options.Length>1;
             selecting=false;
             LabelData d=drafts[active]; department.Visible=active==3; header.Visible=active!=3; department.SelectedItem=d.Header; header.Text=d.Header; role.Text=d.Role; person.Text=d.Person;
-            // 桁数を先に広げてから代入する（函館みかどの「1-23-45」が前形式の MaxLength で切れないように）。
+            // 桁数を先に広げてから代入する（3欄番号「1-23-45」が前形式の MaxLength で切れないように）。
             number.MaxLength=NumberInputMaxLength(spec, d.Digits==5?5:4);
             number.Text=d.Number;
             person.MaxLength=PersonInputMaxLength(spec);
@@ -952,7 +943,7 @@ public MainForm(string settingsFile)
             deptColorUpdating=true; deptColor.SelectedIndex=-1; deptColor.Visible=deptColorLabel.Visible=false; deptColorFor=""; deptColorMode=""; deptColorUpdating=false;
             if(groups.Length>0 && spec.Layout!="CohortName" && !spec.ColorFromDepartment) {
                 string caption=spec.ColorCaption+"（ラベル色）";
-                // OptionalHeading は上段自由入力を残し、色選択だけ役職行へ出す（鱗幸など）。
+                // OptionalHeading は上段自由入力を残し、色選択だけ役職行へ出す。
                 if(departments!=null || spec.Layout=="OptionalHeading") { role.Visible=false; roleLabel.Visible=true; roleLabel.Text=caption; }
                 else { header.Visible=false; headerLabel.Visible=true; headerLabel.Text=caption; }
             }
@@ -991,15 +982,15 @@ public MainForm(string settingsFile)
             document.DefaultPageSettings.Landscape=active==2 || active==3 || spec.Layout=="QR";
             changing=false; Safe(UpdateSample); Safe(LoadPapers); UpdatePreview();
         }
-        /// <summary>氏名欄の最大文字数（ネーム情報書き出しでも同じ値を使う）。</summary>
+        /// <summary>氏名欄の最大文字数。</summary>
         internal static int PersonInputMaxLength(LabelSpec spec) {
             if(spec.PersonMaxLengthOverride>0) return spec.PersonMaxLengthOverride;
-            return spec.ManualLabelColor || spec.Customer==18 || spec.Reading=="ローマ字" || spec.Reading=="半角カタカナ"?100:spec.Layout=="FreeText"?40:20;
+            return spec.ManualLabelColor || spec.Reading=="ローマ字" || spec.Reading=="半角カタカナ"?100:spec.Layout=="FreeText"?40:20;
         }
-        /// <summary>注記の帯（貼り付け先の下の行）を出す形式か（ネーム情報書き出しでも同じ値を使う）。</summary>
+        /// <summary>注記の帯（貼り付け先の下の行）を出す形式か。</summary>
         internal static bool ShowsNoteBand(LabelSpec spec) {
             if(spec.ShowNoteBandOverride.HasValue) return spec.ShowNoteBandOverride.Value;
-            return !(spec.Customer==10 || spec.Customer==14);
+            return true;
         }
         int NumberInputMaxLength(LabelSpec spec, int yotsubaDigitCount) {
             if(active<2) return yotsubaDigitCount+1;
@@ -1074,13 +1065,13 @@ public MainForm(string settingsFile)
             int count=digits.SelectedIndex==1?5:4;
             number.MaxLength=NumberInputMaxLength(spec, count);
             if(active<2 && number.Text.Length>number.MaxLength) number.Text=number.Text.Substring(0,number.MaxLength);
-            guide.Text="使用するラベル：白　｜　サイズ："+(active==0?"小（幅50mm・カット長24mm）":"大（幅50mm・カット長80mm）")+(active<2?"\r\nよつ葉のQRコード：Y＋数字"+count+"桁（例："+(count==5?"Y12345":"Y1234")+"／合計"+(count+1)+"文字）":"");
+            guide.Text="使用するラベル：白　｜　サイズ："+(active==0?"小（幅50mm・カット長24mm）":"大（幅50mm・カット長80mm）")+(active<2?"\r\nQRコード：Y＋数字"+count+"桁（例："+(count==5?"Y12345":"Y1234")+"／合計"+(count+1)+"文字）":"");
             // 青帯: 形式を選んだら常に詳細な貼り付け先を出す
             smallPlacement.Visible=true;
             smallPlacement.Text="貼り付け先："+spec.Placement;
             smallPlacement.Font=placementBold;
             smallPlacement.BackColor=bandBlue;
-            // よつ葉十勝の▶【選択中】対応表は出さない。注記／要確認のみ（緑帯 GarmentSummary は別途維持）。
+            // 注記／要確認のみ表示（緑帯 GarmentSummary は別途維持）。
             largePlacement.Text=spec.Pending!=""?"要確認："+spec.Pending:spec.Note+(spec.ColorGuide!=""?(spec.Note!=""?" ／ ":"")+"色の指定："+spec.ColorGuide:"");
             largePlacement.Visible=largePlacement.Text!="" && ShowsNoteBand(spec);
             largePlacement.Font=Font;
@@ -1232,7 +1223,8 @@ public MainForm(string settingsFile)
         {
             string colorName=LabelCatalog.ColorName(active,Current());
             sampleColor.Visible=colorName!=""; sampleColor.Text="ラベル色："+colorName; sampleColor.BackColor=BackColor;
-            LabelData example=new LabelData { Digits=digits.SelectedIndex==1?5:4, Header=active<2?"よつ葉乳業㈱":active==2?"1234":"製造課 冷食",Role=active==3?"主任":"",Person="山田 太郎",Number=active<2?(digits.SelectedIndex==1?"Y12345":"Y1234"):active==2?"12345678":"123456" };
+            string legacyHeader = !string.IsNullOrEmpty(LabelCatalog.Items[active].Heading) ? LabelCatalog.Items[active].Heading : "サンプル株式会社";
+            LabelData example=new LabelData { Digits=digits.SelectedIndex==1?5:4, Header=active<2?legacyHeader:active==2?"1234":"製造課",Role=active==3?"主任":"",Person="山田 太郎",Number=active<2?(digits.SelectedIndex==1?"Y12345":"Y1234"):active==2?"12345678":"123456" };
             if(active>=4) { example.Header=LabelCatalog.Items[active].Heading; example.Number="101"; if(active==4) example.Person="山田"; }
             string[] departments=LabelCatalog.DepartmentNames(active);
             if(departments!=null) example.Header=department.SelectedIndex>=0?department.Text:departments[0];
@@ -1548,520 +1540,6 @@ public MainForm(string settingsFile)
         {
             try { action(); } catch(Exception ex) { status.Text="処理できませんでした: "+ex.Message; }
         }
-        /// <summary>プレビュー画素が異なるか（stride=1。CI のフォント代替でも取りこぼしにくい）。</summary>
-        static bool PreviewPixelsDiffer(Bitmap a,Bitmap b) {
-            if(a==null || b==null || a.Width!=b.Width || a.Height!=b.Height) return true;
-            for(int x=0;x<a.Width;x++)
-                for(int y=0;y<a.Height;y++)
-                    if(a.GetPixel(x,y)!=b.GetPixel(x,y)) return true;
-            return false;
-        }
-        // Runs without sending a print job. Exercises every layout and input length.
-        public void VerifyFeatures(string folder) {
-            Directory.CreateDirectory(folder);
-            var keys=new System.Collections.Generic.HashSet<string>();
-            for(int k=0;k<LabelCatalog.Items.Length;k++){kinds.SelectedIndex=k;if(!keys.Add(OffsetKey))throw new Exception("印字位置の保存キーが重複しています");}kinds.SelectedIndex=0;
-            foreach(bool rotate in new[]{false,true}) using(Matrix m=new Matrix()) {
-                m.Scale(.01f,.01f);if(rotate){m.Rotate(-90);m.Translate(-400,0);}
-                PointF[] before={new PointF(0,0)};m.TransformPoints(before);m.Translate(1/.254f,2/.254f);PointF[] after={new PointF(0,0)};m.TransformPoints(after);
-                float dx=after[0].X-before[0].X,dy=after[0].Y-before[0].Y;
-                if(Math.Abs(dx-(rotate?2:1)/25.4f)>.00001f||Math.Abs(dy-(rotate?-1:2)/25.4f)>.00001f)throw new Exception("回転・mm方向の変換失敗");
-            }
-            string testPath=Path.Combine(Path.GetFullPath(folder),"persistence.xml");
-            UserSettings s=new UserSettings(testPath);s.Favorites.Clear();s.Recent.Clear();s.Toggle("よつ葉乳業");s.Visit("だるま食品");s.Visit("よつ葉乳業");s.Visit("だるま食品");s.Set("printer-A|small",new PrintOffset(1.2m,-.3m));s.Set("printer-A|big",new PrintOffset(-2m,3m));
-            UserSettings r=new UserSettings(testPath);
-            if(r.RecoveredFromCorrupt||!r.Favorites.Contains("よつ葉乳業")||r.Recent.Count!=2||r.Recent[0]!="だるま食品"||r.Get("printer-A|small").X!=1.2m||r.Get("printer-A|big").Y!=3||r.Get("printer-B|small").X!=0)throw new Exception("設定保存の検証失敗");
-            // 破損・不正数値・範囲外の読込み失敗 → 退避・初期設定続行。未作成は静かに初期化。
-            string corruptDir=Path.Combine(Path.GetFullPath(folder),"corrupt-recovery");
-            Directory.CreateDirectory(corruptDir);
-            string corruptPath=Path.Combine(corruptDir,"settings.xml");
-            File.WriteAllText(corruptPath,"<<<not-xml>>>",Encoding.UTF8);
-            UserSettings brokenXml=new UserSettings(corruptPath);
-            if(!brokenXml.RecoveredFromCorrupt||string.IsNullOrEmpty(brokenXml.BrokenBackupPath))throw new Exception("XML破損時の復旧フラグが立っていない");
-            if(brokenXml.Favorites.Count!=0||brokenXml.Recent.Count!=0||brokenXml.Get("any").X!=0)throw new Exception("XML破損後が初期設定でない");
-            if(File.Exists(corruptPath))throw new Exception("破損settings.xmlが退避後も残っている");
-            if(!File.Exists(brokenXml.BrokenBackupPath)||Path.GetFileName(brokenXml.BrokenBackupPath).IndexOf("settings.broken-")!=0)throw new Exception("退避ファイル名が不正");
-            if(File.ReadAllText(brokenXml.BrokenBackupPath,Encoding.UTF8)!="<<<not-xml>>>")throw new Exception("退避内容が元と違う");
-            brokenXml.Toggle("復旧後保存");
-            if(!File.Exists(corruptPath))throw new Exception("復旧後の安全保存でsettings.xmlが作られない");
-            File.WriteAllText(corruptPath,"CONTENT_A",Encoding.UTF8);
-            UserSettings again=new UserSettings(corruptPath);
-            if(!again.RecoveredFromCorrupt||again.BrokenBackupPath==brokenXml.BrokenBackupPath)throw new Exception("2回目退避が衝突または未作成");
-            if(File.ReadAllText(brokenXml.BrokenBackupPath,Encoding.UTF8)!="<<<not-xml>>>")throw new Exception("先の退避ファイルが上書き・削除された");
-            if(File.ReadAllText(again.BrokenBackupPath,Encoding.UTF8)!="CONTENT_A")throw new Exception("2回目退避の内容が違う");
-            File.WriteAllText(corruptPath,"<settings><offset key='a' x='not-a-number' y='1'/></settings>",Encoding.UTF8);
-            UserSettings badNum=new UserSettings(corruptPath);
-            if(!badNum.RecoveredFromCorrupt||badNum.Get("a").X!=0)throw new Exception("不正数値の復旧失敗");
-            File.WriteAllText(corruptPath,"<settings><offset key='a' x='100' y='0'/></settings>",Encoding.UTF8);
-            UserSettings outOfRange=new UserSettings(corruptPath);
-            if(!outOfRange.RecoveredFromCorrupt||outOfRange.Get("a").X!=0)throw new Exception("範囲外数値の復旧失敗");
-            string missingPath=Path.Combine(corruptDir,"missing-settings.xml");
-            UserSettings missing=new UserSettings(missingPath);
-            if(missing.RecoveredFromCorrupt||missing.BrokenBackupPath!=null)throw new Exception("未作成時に復旧扱いされた");
-            if(!UserSettings.Matches("Umios Hokkaido 札幌工場","ＵＭＩＯＳ")||!UserSettings.Matches("よつ葉乳業","よつ葉")||!UserSettings.Matches("よつ葉乳業㈱十勝工場","よつば")||!UserSettings.Matches("よつ葉乳業㈱十勝工場","ヨツバ")||!UserSettings.Matches("Umios Hokkaido 札幌工場","うみおす")||UserSettings.Matches("だるま食品","存在しない"))throw new Exception("検索の検証失敗");
-            if(FormBorderStyle!=FormBorderStyle.FixedSingle)throw new Exception("メイン画面が固定サイズでない");
-            if(MaximizeBox)throw new Exception("メイン画面の最大化が有効のまま");
-            // Shown で緑／青帯を同期してから UI 検証（--verify / --verify-layout と同じ。ハンドル生成前だと帯が未確定のまま）
-            ShowInTaskbar=false; Opacity=0; Show(); Application.DoEvents();
-            // 幅は設計どおり必須。高さは FormClientHeight 以上を要求するが、
-            // CI 等で作業領域が足りず OS が縮める場合はステータス帯まで収まることだけ見る。
-            if(ClientSize.Width!=FormClientWidth)throw new Exception("既定 ClientSize が想定と違う "+ClientSize.Width+"x"+ClientSize.Height);
-            if(ClientSize.Height<FormClientHeight){
-                int frame=Height-ClientSize.Height;
-                Rectangle work=Screen.PrimaryScreen.WorkingArea;
-                if(work.Height>=FormClientHeight+frame)throw new Exception("既定 ClientSize が想定と違う "+ClientSize.Width+"x"+ClientSize.Height);
-                if(status.Bottom>ClientSize.Height)throw new Exception("既定 ClientSize が高さ不足 "+ClientSize.Width+"x"+ClientSize.Height);
-            }
-            // 顧客コンボ下→ラベル形式、ラベル形式下→会社名の上下余白
-            if(formats.Top<customers.Bottom+AfterCustomerGap+CaptionToField-1) throw new Exception("顧客欄とラベル形式の上下余白が不足 "+customers.Bottom+" / "+formats.Top);
-            if(headerLabel.Top<formats.Bottom+AfterFormatGap-1) throw new Exception("ラベル形式と会社名見出しの上下余白が不足 "+formats.Bottom+" / "+headerLabel.Top);
-            Control genericBtn=null;
-            foreach(Control c in Controls) if(c is Button && c.Text=="汎用ラベル") { genericBtn=c; break; }
-            if(genericBtn==null) throw new Exception("汎用ラベルボタンが見つからない");
-            if(genericBtn.Bounds.IntersectsWith(preview.Bounds)) throw new Exception("汎用ラベルボタンがプレビュー枠と重なっている");
-            if(copies.Height<copies.PreferredHeight) throw new Exception("部数スピナーの高さがPreferredHeight未満 "+copies.Height+"<"+copies.PreferredHeight);
-            if(copies.Bottom>BandTop-4) throw new Exception("部数スピナー下端が帯に近すぎる "+copies.Bottom+" / "+BandTop);
-            if(LabelCatalog.GarmentSummary(76)!="白衣：大ネーム　白下：小ネーム")throw new Exception("十勝大福の商品対応帯テキストが想定と違う");
-            if(LabelCatalog.GarmentSummary(1)!="")throw new Exception("1形式顧客に商品対応帯テキストが出る");
-            // Excel 大きさの QR 区別が緑帯に出ること（よつ葉十勝）
-            string yotsubaBand=LabelCatalog.GarmentSummary(0);
-            if(yotsubaBand.IndexOf("小ネーム（QR）")<0 || yotsubaBand.IndexOf("大ネーム（QR）")<0)throw new Exception("よつ葉緑帯にQR区別が出ない "+yotsubaBand);
-            if(LabelCatalog.ShortFormName("大ネーム（パート2）")!="パート・帽子")throw new Exception("パート2の緑帯短縮がパート・帽子でない");
-            if(LabelCatalog.ShortFormName("大ネーム（資格）")!="大ネーム（資格）")throw new Exception("資格の緑帯短縮が想定と違う");
-            // 起動直後（顧客・形式を触る前）: 初期選択の緑帯＋貼り付け先。【選択中】対応表は出さない。
-            if(active!=0 || SelectedCustomerIndex!=0)throw new Exception("起動時の初期選択がよつ葉小ネームでない");
-            if(!garmentSummary.Visible || garmentSummary.Height<=0 || garmentSummary.Text.IndexOf("小ネーム（QR）")<0)throw new Exception("起動直後に商品対応帯が出ない");
-            if(!smallPlacement.Visible || smallPlacement.Text!="貼り付け先：黒下：左前" || smallPlacement.Height<=0)throw new Exception("起動直後に貼り付け先帯が出ない");
-            if(largePlacement.Text.IndexOf("【選択中】")>=0 || largePlacement.Text.IndexOf("▶")>=0)throw new Exception("起動直後によつ葉の【選択中】対応表が出ている");
-            if(garmentSummary.Bottom>smallPlacement.Top || smallPlacement.Bottom>largePlacement.Top || largePlacement.Bottom>guide.Top)throw new Exception("起動直後の帯レイアウトが重なっている");
-            SelectedCustomerIndex=76; Application.DoEvents();
-            if(!garmentSummary.Visible || garmentSummary.Text!="白衣：大ネーム　白下：小ネーム")throw new Exception("十勝大福で商品対応帯が表示されない");
-            if(!smallPlacement.Visible || smallPlacement.Text.IndexOf("貼り付け先：")!=0 || smallPlacement.Height<=0)throw new Exception("十勝大福で貼り付け先帯が出ない");
-            if(garmentSummary.Bottom>smallPlacement.Top)throw new Exception("商品対応帯が貼り付け先帯と重なっている");
-            if(smallPlacement.Bottom>largePlacement.Top || largePlacement.Bottom>guide.Top)throw new Exception("貼り付け先帯レイアウトが崩れている");
-            SelectedCustomerIndex=1; Application.DoEvents();
-            if(garmentSummary.Visible || garmentSummary.Height!=0)throw new Exception("1形式顧客で商品対応帯が残っている");
-            if(!smallPlacement.Visible || smallPlacement.Text.IndexOf("貼り付け先：")!=0)throw new Exception("1形式顧客で貼り付け先帯が出ない");
-            // よつ葉: 緑帯＋青帯（貼り付け先）は維持。▶【選択中】対応表は出さない（夏服含む）
-            SelectedCustomerIndex=0; formats.SelectedIndex=0; Application.DoEvents();
-            if(!garmentSummary.Visible || garmentSummary.Height<=0 || garmentSummary.Text.IndexOf("小ネーム（QR）")<0)throw new Exception("よつ葉で商品対応帯（QR）が出ない");
-            if(!smallPlacement.Visible || smallPlacement.Text!="貼り付け先：黒下：左前" || smallPlacement.Height<=0)throw new Exception("よつ葉小ネームで貼り付け先帯が出ない");
-            if(largePlacement.Text.IndexOf("【選択中】")>=0 || largePlacement.Text.IndexOf("▶")>=0)throw new Exception("よつ葉の【選択中】対応表が残っている");
-            if(garmentSummary.Bottom>smallPlacement.Top || smallPlacement.Bottom>largePlacement.Top || largePlacement.Bottom>guide.Top)throw new Exception("よつ葉の帯レイアウトが重なっている");
-            formats.SelectedIndex=1; Application.DoEvents();
-            if(smallPlacement.Text!="貼り付け先：白衣：左胸")throw new Exception("よつ葉大ネームで貼り付け先が更新されない");
-            if(largePlacement.Text.IndexOf("【選択中】")>=0)throw new Exception("よつ葉大ネームで【選択中】対応表が出ている");
-            formats.SelectedIndex=2; Application.DoEvents();
-            if(LabelCatalog.Items[active].Format.IndexOf("夏服")<0)throw new Exception("よつ葉3形式目が夏服用ではない");
-            if(!smallPlacement.Visible || smallPlacement.Text.IndexOf("貼り付け先：ブルゾン夏")!=0)throw new Exception("よつ葉夏服で貼り付け先帯が出ない");
-            if(largePlacement.Text.IndexOf("【選択中】")>=0 || largePlacement.Text.IndexOf("▶")>=0)throw new Exception("よつ葉夏服で【選択中】対応表が出ている");
-            if(garmentSummary.Bottom>smallPlacement.Top || smallPlacement.Bottom>largePlacement.Top || largePlacement.Bottom>guide.Top)throw new Exception("よつ葉夏服の帯レイアウトが重なっている");
-            // よつ葉東京工場: Excel r212–214（社名つなぎ＋白＋通行服）。形式名は大きさ欄に合わせる。
-            int[] tokyo=LabelCatalog.ForCustomer(73);
-            if(tokyo.Length!=3) throw new Exception("よつ葉東京工場の形式数がExcelと違う "+tokyo.Length);
-            if(LabelCatalog.Items[tokyo[0]].Layout!="FixedSingle" || LabelCatalog.Items[tokyo[0]].Format!="小ネーム（社名）" || LabelCatalog.Items[tokyo[0]].Placement!="つなぎ：左胸(片布)" || LabelCatalog.Items[tokyo[0]].MaximumFont!=24)
-                throw new Exception("よつ葉東京・つなぎ定型がExcelと違う");
-            if(LabelCatalog.Items[tokyo[1]].Layout!="HeadingName" || LabelCatalog.Items[tokyo[1]].FixedColor!="白" || LabelCatalog.Items[tokyo[1]].UpperBandMm!=12f || LabelCatalog.Items[tokyo[1]].LowerBandMm!=12f)
-                throw new Exception("よつ葉東京・白ラベルがExcelと違う");
-            if(LabelCatalog.Items[tokyo[2]].Layout!="HeadingName" || LabelCatalog.Items[tokyo[2]].Format!="小ネーム（通行服）" || LabelCatalog.Items[tokyo[2]].FixedColor!="青" || LabelCatalog.Items[tokyo[2]].UpperBandMm!=12f || LabelCatalog.Items[tokyo[2]].LowerBandMm!=12f)
-                throw new Exception("よつ葉東京・青ラベルがExcelと違う");
-            SelectedCustomerIndex=73; formats.SelectedIndex=1; Application.DoEvents();
-            if(!personSpaceNote.Visible || personSpaceNote.Text.IndexOf("全角スペース")<0) throw new Exception("氏名欄下の全角スペース注意書きが出ていない");
-            if(personSpaceNote.Top<person.Bottom+AfterPersonToNote-1) throw new Exception("注意書きが氏名欄に近すぎる "+person.Bottom+" / "+personSpaceNote.Top);
-            if(numberLabel.Visible && numberLabel.Top<personSpaceNote.Bottom+AfterNoteGap-1) throw new Exception("注意書きと次項目の上下余白が不足 "+personSpaceNote.Bottom+" / "+numberLabel.Top);
-            person.Text="山田　太郎"; Application.DoEvents();
-            if(Current().Person!="山田 太郎") throw new Exception("全角スペース注意書きと変換ロジックが矛盾");
-            SelectedCustomerIndex=0; Application.DoEvents();
-            if(!IsHandleCreated) CreateControl();
-            // 弁釜・期生色帯が見本／社員番号／注意書きと重ならないこと
-            SelectedCustomerIndex=72; Application.DoEvents();
-            int cohortFormat=-1;
-            for(int i=0;i<formats.Items.Count;i++) if(formats.Items[i].ToString().IndexOf("札幌・実習生")>=0) { cohortFormat=i; break; }
-            if(cohortFormat<0) throw new Exception("弁釜の札幌・実習生形式が見つからない");
-            formats.SelectedIndex=cohortFormat; Application.DoEvents();
-            if(LabelCatalog.Items[active].Layout!="CohortName") throw new Exception("弁釜札幌実習生がCohortNameでない");
-            int visibleLegends=0;
-            foreach(Label card in colorLegend) if(card.Visible) {
-                visibleLegends++;
-                if(card.Top<LegendTop) throw new Exception("色帯がLegendTopより上にある "+card.Top);
-                if(card.Bounds.IntersectsWith(sample.Bounds)) throw new Exception("色帯が見本と重なっている");
-                if(card.Bounds.IntersectsWith(number.Bounds) || card.Bounds.IntersectsWith(numberLabel.Bounds)) throw new Exception("色帯が社員番号欄と重なっている");
-                if(card.Top<sample.Bottom+2) throw new Exception("色帯が見本直下の余白を確保していない");
-                if(printers.Visible && card.Bottom>printers.Top) throw new Exception("色帯がプリンター欄と重なっている");
-            }
-            if(visibleLegends<4) throw new Exception("弁釜期生の色帯が4枚出ていない "+visibleLegends);
-            SelectedCustomerIndex=0; Application.DoEvents();
-            if(customers.DropDownStyle!=ComboBoxStyle.DropDown)throw new Exception("顧客欄が入力不可（DropDownList）のまま");
-            customers.Text="よつば";FillCustomerItems("よつば");
-            if(customers.Items.Count<1)throw new Exception("メイン顧客欄の読み絞り込み失敗");
-            foreach(object item in customers.Items)if(!UserSettings.Matches(item.ToString(),"よつば"))throw new Exception("メイン顧客欄に不一致が残った");
-            string topMatch=customers.Items[0].ToString();
-            int topCustomer=Array.IndexOf(LabelCatalog.Customers,topMatch);
-            int narrowed=customers.Items.Count;customers.Text="よつ";FillCustomerItems("よつ");
-            if(customers.Items.Count<narrowed)throw new Exception("メイン顧客欄の入力中絞り込み失敗");
-            FillCustomerItems("");if(customers.Items.Count!=LabelCatalog.VisibleCustomerCount())throw new Exception("メイン顧客欄の全件復帰失敗");
-            // TextUpdate 相当: 絞り込み後、未展開なら BeginInvoke で DroppedDown（#57 同期 Current では未解消）。
-            // 実画面のポインター見え方はここでは検証しない（ヘッドレス／CI 制約）。
-            customers.Text="コープフーズ";FillCustomerItems("コープフーズ");
-            if(customers.Items.Count<1)throw new Exception("コープフーズ絞り込み失敗");
-            if(customers.DroppedDown)throw new Exception("検証前提: まだ未展開であるべき");
-            BeginInvoke(new Action(delegate {
-                if(customers.IsDisposed || selecting) return;
-                if(customers.Items.Count==0 || customers.DroppedDown) return;
-                try {
-                    string typed=customers.Text; int caret=customers.SelectionStart;
-                    selecting=true;
-                    customers.DroppedDown=true;
-                    customers.Text=typed;
-                    if(caret>=0 && caret<=typed.Length) customers.SelectionStart=caret;
-                    Cursor.Current=Cursors.Default;
-                } catch { } finally { selecting=false; }
-            }));
-            Application.DoEvents();
-            if(!customers.DroppedDown)throw new Exception("遅延自動展開後に DroppedDown が立っていない");
-            if(customers.Text!="コープフーズ")throw new Exception("自動展開後に入力文字が変わった "+customers.Text);
-            if(customers.Items.Count<1)throw new Exception("自動展開後に候補が消えた");
-            try { if(customers.DroppedDown) customers.DroppedDown=false; } catch { }
-            FillCustomerItems("");
-            // 別顧客へ移してから Enter 先頭確定し、内容切替（active）まで進むこと
-            SelectedCustomerIndex=1; Application.DoEvents();
-            if(LabelCatalog.Items[active].Customer==topCustomer)throw new Exception("Enter検証の前提（別顧客）にできない");
-            customers.Text="よつば";FillCustomerItems("よつば");
-            CommitCustomerOnEnter();
-            if(customers.Text!=topMatch)throw new Exception("Enterで先頭候補が選ばれない");
-            if(SelectedCustomerIndex!=topCustomer)throw new Exception("Enter確定後の顧客インデックス不正");
-            if(customers.Items.Count!=LabelCatalog.VisibleCustomerCount())throw new Exception("Enter確定後の全件復帰失敗");
-            if(LabelCatalog.Items[active].Customer!=topCustomer)throw new Exception("Enter確定後に内容切替が走らない");
-            // 直前の夏服検証で lastFormats[0]=2 のままなので、小ネーム（QR）へ戻してから UI を見る
-            formats.SelectedIndex=0; Application.DoEvents();
-            Show();person.Text="山田 太郎";number.Text="Y1234";UpdatePreview();Application.DoEvents();
-            // 会社名欄が PreferredHeight 未満／氏名欄より明らかに低い／ラベルに埋もれるのを検出
-            if(!header.Visible) throw new Exception("よつ葉小ネームで会社名欄が出ていない");
-            if(header.Height<header.PreferredHeight) throw new Exception("会社名欄の高さがPreferredHeight未満で文字がクリップする "+header.Height+"<"+header.PreferredHeight);
-            if(person.Visible && header.Height+2<person.Height) throw new Exception("会社名欄が氏名欄より低い "+header.Height+"<"+person.Height);
-            if(headerLabel.Visible && header.Top+2<headerLabel.Bottom) throw new Exception("会社名ラベルが入力欄に重なって潰れて見える");
-            // 明日佳など多段入力: 通常=DeptFurigana、外国人=DeptName。役職は Title 独立（ふりがな Role と別）。
-            int[] ashita=LabelCatalog.ForCustomer(79);
-            if(ashita.Length!=2) throw new Exception("明日佳の形式数が2でない "+ashita.Length);
-            if(LabelCatalog.Customers[79].IndexOf("桜台")<0 || LabelCatalog.Customers[79].IndexOf("宮の沢")<0) throw new Exception("明日佳の顧客名が桜台/宮の沢でない");
-            if(LabelCatalog.Items[ashita[0]].Layout!="DeptFurigana" || LabelCatalog.Items[ashita[1]].Layout!="DeptName") throw new Exception("明日佳の通常/外国人 Layout が指示と違う "+LabelCatalog.Items[ashita[0]].Layout+"/"+LabelCatalog.Items[ashita[1]].Layout);
-            if(LabelCatalog.Items[ashita[0]].Titles==null || LabelCatalog.Items[ashita[1]].Titles==null) throw new Exception("明日佳の役職 Title が通常/外国人に無い");
-            SelectedCustomerIndex=79; formats.SelectedIndex=0; Application.DoEvents(); // 通常（DeptFurigana）
-            if(active!=ashita[0] || LabelCatalog.Items[active].Layout!="DeptFurigana") throw new Exception("明日佳の形式がDeptFuriganaでない");
-            if(!department.Visible || !roleLabel.Visible || !role.Visible || !person.Visible) throw new Exception("明日佳の入力欄が表示されていない");
-            if(!jobTitle.Visible || !jobTitleLabel.Visible) throw new Exception("明日佳の役職 Title コンボが出ていない");
-            if(roleLabel.Text.IndexOf("ふりがな")<0) throw new Exception("明日佳のふりがな見出しが出ていない");
-            if(roleLabel.Top<department.Bottom+4) throw new Exception("部署枠とふりがな見出しの上下余白が不足 "+department.Bottom+" / "+roleLabel.Top);
-            if(personLabel.Top<role.Bottom+4) throw new Exception("ふりがな欄と苗字見出しの上下余白が不足 "+role.Bottom+" / "+personLabel.Top);
-            if(department.Bounds.IntersectsWith(roleLabel.Bounds) || role.Bounds.IntersectsWith(personLabel.Bounds)) throw new Exception("明日佳の入力行が重なっている");
-            formats.SelectedIndex=1; Application.DoEvents(); // 外国人（DeptName）— Title は残し Role ふりがな欄は出さない
-            if(active!=ashita[1] || LabelCatalog.Items[active].Layout!="DeptName") throw new Exception("明日佳外国人の形式がDeptNameでない");
-            if(!jobTitle.Visible || roleLabel.Visible || role.Visible) throw new Exception("明日佳外国人で Title/ふりがなの分離が崩れている");
-            formats.SelectedIndex=0; Application.DoEvents();
-            // 他の多段（部署＋役職＋氏名）も同様に行間を確保
-            SelectedCustomerIndex=2; formats.SelectedIndex=0; Application.DoEvents();
-            if(department.Visible && roleLabel.Visible && roleLabel.Top<department.Bottom+4) throw new Exception("Umios札幌で部署と役職見出しが近い");
-            SelectedCustomerIndex=0; formats.SelectedIndex=0; Application.DoEvents();
-            if(headerFont.Visible && header.Height+4<headerFont.Height) throw new Exception("会社名欄がptスピナーより低い "+header.Height+"<"+headerFont.Height);
-            if(!personFont.Visible || !headerFont.Visible || !numberFont.Visible) throw new Exception("よつ葉のフォントサイズUIが表示されていない");
-            if(roleFont.Visible) throw new Exception("よつ葉に役職ptが出ている");
-            if(LabelCatalog.PickFont(18,false,99)!=18 || LabelCatalog.PickFont(18,true,5)!=18 || LabelCatalog.PickFont(18,true,40)!=40) throw new Exception("PickFontの安全な既定復帰が壊れている");
-            // 氏名pt: 短い英字＋離したptでフィット縮小の潰し合いを避け、全画素比較（CI のフォント代替対策）
-            person.Text="AB"; number.Text="Y1234"; Application.DoEvents();
-            changing=false; personFont.Value=8;
-            if(!Current().PersonFontSet || Current().PersonFontPt!=8f) throw new Exception("氏名pt変更が明示フラグになっていない");
-            using(Bitmap a=CreatePreview(new PrintOffset())) {
-                personFont.Value=48;
-                if(Current().PersonFontPt!=48f) throw new Exception("氏名pt変更が反映されていない");
-                using(Bitmap b=CreatePreview(new PrintOffset())) {
-                    if(!PreviewPixelsDiffer(a,b)) throw new Exception("氏名フォントサイズ変更がプレビューに反映されていない");
-                }
-            }
-            person.Text="山田 太郎"; Application.DoEvents();
-            // Umios 大ネーム（QR）: Legacy（札幌）と Layout=QR（十勝）で役職ptが出てプレビューに効くこと
-            SelectedCustomerIndex=2; formats.SelectedIndex=0; Application.DoEvents();
-            if(active!=3 || LabelCatalog.Items[active].Layout!="Legacy") throw new Exception("Umios札幌・大ネーム（QR）の形式が違う");
-            if(!role.Visible || !roleFont.Visible || !LabelCatalog.Items[active].UsesRoleFont) throw new Exception("Umios札幌の役職ptが出ていない");
-            role.Text="AB"; department.SelectedIndex=0; person.Text="山田 太郎"; number.Text="123456"; UpdatePreview();
-            changing=false; roleFont.Value=10;
-            if(!Current().RoleFontSet || Current().RoleFontPt!=10f) throw new Exception("役職pt変更が明示フラグになっていない");
-            using(Bitmap a=CreatePreview(new PrintOffset())) {
-                roleFont.Value=40;
-                if(Current().RoleFontPt!=40f) throw new Exception("役職pt変更が反映されていない");
-                using(Bitmap b=CreatePreview(new PrintOffset())) {
-                    if(!PreviewPixelsDiffer(a,b)) throw new Exception("Umios札幌の役職pt変更がプレビューに反映されていない");
-                }
-            }
-            SelectedCustomerIndex=12; formats.SelectedIndex=0; Application.DoEvents();
-            if(LabelCatalog.Items[active].Layout!="QR" || !role.Visible || !roleFont.Visible) throw new Exception("Umios十勝の役職ptが出ていない");
-            role.Text="AB"; department.SelectedIndex=0; person.Text="山田 太郎"; number.Text="123456"; UpdatePreview();
-            changing=false; roleFont.Value=10;
-            if(!Current().RoleFontSet) throw new Exception("十勝の役職pt変更が明示フラグになっていない");
-            using(Bitmap a=CreatePreview(new PrintOffset())) {
-                roleFont.Value=40;
-                using(Bitmap b=CreatePreview(new PrintOffset())) {
-                    if(!PreviewPixelsDiffer(a,b)) throw new Exception("Umios十勝の役職pt変更がプレビューに反映されていない");
-                }
-            }
-            SelectedCustomerIndex=0; formats.SelectedIndex=0; person.Text="山田 太郎"; number.Text="Y1234"; Application.DoEvents();
-            // 入力のない固定ネームではpt UIを出さない
-            for(int k=0;k<LabelCatalog.Items.Length;k++) {
-                LabelSpec spec=LabelCatalog.Items[k];
-                if(spec.Layout!="Fixed" && spec.Layout!="FixedSingle" && spec.Layout!="Blank") continue;
-                kinds.SelectedIndex=k;
-                if(headerFont.Visible || roleFont.Visible || personFont.Visible || numberFont.Visible) throw new Exception("入力なし形式にフォントUIが出ている "+k);
-            }
-            kinds.SelectedIndex=0; person.Text="山田 太郎"; number.Text="Y1234";
-            using(Bitmap b=new Bitmap(Width,Height)){DrawToBitmap(b,new Rectangle(Point.Empty,Size));b.Save(Path.Combine(folder,"main.png"));}
-            foreach(int kind in new[]{0,1,2,3,4}) {
-                kinds.SelectedIndex=kind;person.Text="山田 太郎";number.Text=kind<2?"Y1234":kind==2?"12345678":"123456";
-                using(Bitmap a=CreatePreview(new PrintOffset()))using(Bitmap b=CreatePreview(new PrintOffset(1,1))){bool changed=false;for(int x=0;x<a.Width&&!changed;x+=3)for(int y=0;y<a.Height;y+=3)if(a.GetPixel(x,y)!=b.GetPixel(x,y)){changed=true;break;}if(!changed)throw new Exception("調整未反映");b.Save(Path.Combine(folder,"offset-"+kind+".png"));}
-                using(Bitmap b=new Bitmap(500,500))using(Graphics g=Graphics.FromImage(b)){temporaryOffset=new PrintOffset(1,1);try{PrintPage(this,new PrintPageEventArgs(g,new Rectangle(0,0,400,400),new Rectangle(0,0,400,400),document.DefaultPageSettings));}finally{temporaryOffset=null;}}
-            }
-            kinds.SelectedIndex=1;person.Text="山田 太郎";number.Text="Y1234";
-            using(OffsetDialog dlg=new OffsetDialog("プリンターごと・ラベル形式ごとに保存\r\nよつ葉乳業 ／ 大ネーム",new PrintOffset(.5m,-.3m),CreatePreview,delegate{throw new Exception("実印刷は禁止");},delegate{})){dlg.Show();Application.DoEvents();using(Bitmap b=new Bitmap(dlg.Width,dlg.Height)){dlg.DrawToBitmap(b,new Rectangle(Point.Empty,dlg.Size));b.Save(Path.Combine(folder,"adjustment.png"));}dlg.Close();}
-            File.WriteAllText(Path.Combine(folder,"features-verification.txt"),"メイン顧客欄の入力絞り込み（読み・全半角）・Enter先頭候補確定と内容切替・設定再読込・破損設定の退避復旧・お気に入り・最近の重複除去・プリンター形式別分離・5形式の調整表示・印刷描画を確認。実印刷なし。",Encoding.UTF8);Hide();
-        }
-        public void Verify(string folder)
-        {
-            Directory.CreateDirectory(folder);
-            PaperSize small=new PaperSize("50 × 24",197,94), large=new PaperSize("50 × 80",197,315), alias=new PaperSize("別名",197,315);
-            if(ChoosePaper(new PaperSize[]{alias,small,large},1)!=large || ChoosePaper(new PaperSize[]{large,small},0)!=small || ChoosePaper(new PaperSize[]{alias},3)!=null || ChoosePaper(new PaperSize[]{large},0)!=null || ChoosePaper(new PaperSize[]{new PaperSize("ラベル 50 x 24 mm",315,197)},0)==null) throw new Exception("用紙自動選択検証失敗");
-            int indented=0; for(int i=0;i<LabelCatalog.Items.Length;i++) if(LabelCatalog.Items[i].IndentUpper) indented++;
-            // ホワイトファーム削除・鱗幸1段化で -2。東苗穂／明日佳（通常+外国人）の IndentUpper は維持・追加済み → 17。
-            if(indented!=17) throw new Exception("左インデントの件数が違います "+indented);
-            int yama=0; for(int i=0;i<LabelCatalog.Items.Length;i++) if(LabelCatalog.Items[i].SourceRow==202) yama=i;
-            using(Bitmap ink=new Bitmap(400,250)) using(Graphics g=Graphics.FromImage(ink)) {
-                g.Clear(Color.White); LabelCatalog.Draw(g,yama,new LabelData{Person="山田 太郎"});
-                int left=400; for(int y=8;y<70;y++) for(int x=0;x<400;x++) if(ink.GetPixel(x,y).R<128 && x<left) left=x;
-                if(left>25) throw new Exception("上段が左に寄っていません "+left);
-            }
-            ShowInTaskbar=false; Opacity=0; Show(); Application.DoEvents();
-            for(int k=0;k<4;k++) {
-                kinds.SelectedIndex=k; header.Text=k<2?"よつ葉乳業㈱":k==2?"1234":"製造部"; if(k==3) department.SelectedIndex=0; role.Text="主任"; number.Text=k<2?"Y1234":"00123";
-                for(int len=0;len<=20;len++) { person.Text=new string('山',len); if(preview.Image==null || status.Text.StartsWith("処理できません")) throw new Exception("描画失敗 "+k+" / "+len); }
-                person.Text="山田 太郎"; preview.Image.Save(Path.Combine(folder,"label-"+k+".png"));
-                using(Bitmap b=new Bitmap(1200,1200)) using(Graphics g=Graphics.FromImage(b)) {
-                    g.Clear(Color.White); PrintPage(this,new PrintPageEventArgs(g,new Rectangle(0,0,400,400),new Rectangle(0,0,400,400),document.DefaultPageSettings));
-                    b.Save(Path.Combine(folder,"print-"+k+".png"));
-                }
-            }
-            if(LabelRenderer.Validate(2,new LabelData {Header="1",Person="山田",Number="abc"})==null) throw new Exception("Code39入力検証失敗");
-            kinds.SelectedIndex=0; if(number.Text!="Y1234") throw new Exception("入力保持失敗");
-            kinds.SelectedIndex=3;
-            for(int d=0;d<department.Items.Count;d++) { department.SelectedIndex=d; if(Current().Header!=department.Items[d].ToString() || status.Text.StartsWith("処理できません")) throw new Exception("部署選択失敗"); }
-            kinds.SelectedIndex=0; kinds.SelectedIndex=3; if(department.SelectedIndex!=7) throw new Exception("部署保持失敗");
-            for(int kind=0;kind<2;kind++) {
-                kinds.SelectedIndex=kind; digits.SelectedIndex=1; number.Text="Y12345";
-                if(number.MaxLength!=6 || LabelRenderer.Validate(kind,Current())!=null) throw new Exception("5桁設定失敗");
-                digits.SelectedIndex=0;
-                if(number.MaxLength!=5 || LabelRenderer.Validate(kind,Current())!=null || number.Text!="Y1234") throw new Exception("4桁切替検証失敗");
-                digits.SelectedIndex=1; kinds.SelectedIndex=3; kinds.SelectedIndex=kind;
-                if(digits.SelectedIndex!=1 || number.MaxLength!=6) throw new Exception("桁数保持失敗");
-            }
-            SelectedCustomerIndex=0; digits.SelectedIndex=1; number.Text="Y12345"; person.Text="山田 太郎";
-            formats.SelectedIndex=0;
-            if(active!=0 || number.Text!="Y12345" || person.Text!="山田 太郎") throw new Exception("顧客形式切替失敗");
-            formats.SelectedIndex=1;
-            if(active!=1 || number.Text!="Y12345" || digits.SelectedIndex!=1) throw new Exception("大小入力共有失敗");
-            SelectedCustomerIndex=1;
-            if(active!=2 || formats.Enabled) throw new Exception("だるま選択失敗");
-            SelectedCustomerIndex=2;
-            if(active!=3 || !formats.Enabled) throw new Exception("Umios選択失敗");
-            SelectedCustomerIndex=0;
-            if(active!=1 || number.Text!="Y12345") throw new Exception("顧客入力保持失敗");
-            for(int k=4;k<LabelCatalog.Items.Length;k++) {
-                LabelSpec spec=LabelCatalog.Items[k];
-                if(LabelCatalog.IsHiddenCustomer(spec.Customer)) continue; // 非表示顧客は顧客一覧で選べない
-                SelectedCustomerIndex=spec.Customer;
-                int index=Array.IndexOf(LabelCatalog.ForCustomer(spec.Customer),k); formats.SelectedIndex=index;
-                if(active!=k) throw new Exception("追加形式の切替失敗 "+k);
-                bool numberShown=number.Visible || numberPart1.Visible;
-                if(numberShown!=spec.NeedsNumber || person.Visible!=spec.NeedsName) throw new Exception("入力欄の切替失敗 "+k);
-                if(personFont.Visible!=spec.UsesPersonFont || numberFont.Visible!=spec.UsesNumberFont) throw new Exception("フォントサイズUIの切替失敗 "+k);
-                if(headerFont.Visible && !spec.UsesHeaderFont) throw new Exception("ヘッダーptが不要形式で表示 "+k);
-                if(roleFont.Visible && !spec.UsesRoleFont) throw new Exception("役職ptが不要形式で表示 "+k);
-                if(role.Visible && spec.UsesRoleFont && !roleFont.Visible) throw new Exception("役職欄があるのに役職ptが出ていない "+k);
-                number.Text="101"; if(LabelCatalog.ColorGroups(k).Length>0) colorDepartment.SelectedIndex=0; if(LabelCatalog.DepartmentNames(k)!=null) department.SelectedIndex=0;
-                for(int n=0;n<=20;n+=k<37?1:10) { person.Text=new string('山',n); if(status.Text.StartsWith("処理できません")) throw new Exception("新規描画失敗 "+k+"/"+n); }
-                person.Text=k==4?"山田":"山田 太郎";
-                if(spec.Reading=="カタカナ") person.Text="ヤマダ タロウ";
-                if(spec.Reading=="ひらがな") person.Text="やまだ たろう";
-                if(spec.NumberLength>0) number.Text="1234567890".Substring(0,spec.NumberLength);
-                if(spec.Layout=="PrefixName") number.Text="13";
-                if(spec.Layout=="CohortName") {
-                    if(spec.CohortColors!=null) {
-                        int pick=1; for(int i=0;i<spec.CohortColors.Length;i++) if(!string.IsNullOrEmpty(spec.CohortColors[i])) { pick=i+1; break; }
-                        role.Text=pick.ToString();
-                    } else role.Text="5";
-                }
-                if(spec.Layout=="DeptNumberName") header.Text="製造";
-                if(spec.Layout=="InitialName" || spec.Layout=="InitialMixed") role.Text="太";
-                if(spec.Layout=="MixedName") { person.Text="ブイ ティ ツオン アン"; person.Select(person.Text.LastIndexOf("アン"),2); SetEmphasis(); }
-                if(spec.Layout=="DeptOnly")header.Text="鮮魚";
-                if(spec.Layout=="DeptFurigana"){role.Text="やまだ"; if(header.Visible) header.Text="看護部"; if(department.Visible && department.Items.Count>0) department.SelectedIndex=0; if(jobTitle.Visible && jobTitle.Items.Count>0) jobTitle.SelectedIndex=0;}
-                if(spec.Layout=="DeptName" && spec.Titles!=null){ if(department.Visible && department.Items.Count>0) department.SelectedIndex=0; if(jobTitle.Visible && jobTitle.Items.Count>0) jobTitle.SelectedIndex=0; }
-                if(spec.Layout=="RoleName" && spec.Reading=="ローマ字"){role.Text="ヤマダ"; person.Text="Yamada";}
-                if(spec.Layout=="StarRoman"){header.Text="YAMADA";role.Text="3";}
-                if(spec.Layout=="SplitCode")person.Text="M-23";
-                if(spec.Layout=="FreeText")person.Text="M";
-                if(spec.Layout=="Unavailable" || LabelCatalog.IsHiddenCustomer(spec.Customer)) continue;
-                if(LabelRenderer.Validate(k,Current())!=null && spec.Pending=="" && spec.Layout!="Blank") throw new Exception("追加形式入力検証失敗 "+k+": "+LabelRenderer.Validate(k,Current()));
-                Size mm=LabelCatalog.Millimetres(k);
-                using(Bitmap b=new Bitmap(mm.Width*6,mm.Height*6)) using(Graphics g=Graphics.FromImage(b)) {
-                    g.Clear(Color.White); g.ScaleTransform(6*0.254f,6*0.254f); LabelRenderer.Draw(g,k,Current()); b.Save(Path.Combine(folder,"generic-"+k+".png"));
-                }
-                using(Bitmap b=new Bitmap(1200,1200)) using(Graphics g=Graphics.FromImage(b)) {
-                    g.Clear(Color.White); PrintPage(this,new PrintPageEventArgs(g,new Rectangle(0,0,400,400),new Rectangle(0,0,400,400),document.DefaultPageSettings)); b.Save(Path.Combine(folder,"print-"+k+".png"));
-                }
-                using(Bitmap b=new Bitmap(Width,Height)) { DrawToBitmap(b,new Rectangle(0,0,Width,Height)); b.Save(Path.Combine(folder,"window-"+k+".png")); }
-            }
-            if(LabelCatalog.NameForPrint(LabelCatalog.Items[4],"山田　太郎")!="山田") throw new Exception("苗字の印字失敗");
-            if(LabelRenderer.Validate(13,new LabelData {Number="101"})!=null || LabelRenderer.Validate(12,new LabelData {Person="山田 太郎",Number="ABC"})==null) throw new Exception("番号入力検証失敗");
-            SelectedCustomerIndex=7; formats.SelectedIndex=0; person.Text="佐藤 花子";
-            formats.SelectedIndex=2; number.Text="123";
-            formats.SelectedIndex=3; if(number.Text!="123") throw new Exception("札幌の番号共有失敗");
-            formats.SelectedIndex=0; if(person.Text!="佐藤 花子") throw new Exception("札幌の氏名共有失敗");
-            foreach(int fixedKind in new int[]{20,23}) if(LabelRenderer.Validate(fixedKind,new LabelData())!=null) throw new Exception("資格ネームに入力が要求されています");
-            if(LabelRenderer.Validate(21,new LabelData {Header="製造課(加工)",Person="山田 太郎",Number="1234567"})==null) throw new Exception("十勝QRの上限検証失敗");
-            SelectedCustomerIndex=13; formats.SelectedIndex=0; department.SelectedIndex=1; person.Text="山田 太郎";
-            formats.SelectedIndex=1; if(department.Text!="加工場" || Current().Header!="加工場") throw new Exception("名寄部署引継ぎ失敗");
-            SelectedCustomerIndex=14; formats.SelectedIndex=0; colorDepartment.SelectedIndex=1; person.Text="山田　太郎";
-            if(Current().Person!="山田 太郎" || LabelCatalog.ColorName(active,Current())!="青" || sampleColor.BackColor!=BackColor) throw new Exception("スペース・夜間・見本色検証失敗");
-            formats.SelectedIndex=1; if(colorDepartment.Text!="夜間") throw new Exception("時間帯引継ぎ失敗");
-            SelectedCustomerIndex=10; person.Text="山田 太郎";
-            for(int c=0;c<LabelCatalog.ColorDepartments.Length;c++) { colorDepartment.SelectedIndex=c; if(LabelCatalog.ColorName(active,Current())!=LabelCatalog.DepartmentColors[c] || !sampleColor.Text.Contains(LabelCatalog.DepartmentColors[c]) || LabelRenderer.Validate(active,Current())!=null) throw new Exception("部署色検証失敗"); }
-            colorDepartment.SelectedIndex=0;
-            VerifyAdditions(folder);
-            VerifyBulkAdditions(folder);
-            using(Bitmap sheet=new Bitmap(1200,((LabelCatalog.Items.Length-4+1)/2)*310)) using(Graphics g=Graphics.FromImage(sheet))
-            using(Font title=new Font("Yu Gothic UI",15,FontStyle.Bold)) using(Font subtitle=new Font("Yu Gothic UI",11)) {
-                g.Clear(Color.FromArgb(239,242,246));
-                for(int k=4;k<LabelCatalog.Items.Length;k++) {
-                    LabelSpec spec=LabelCatalog.Items[k];
-                    // PNG 生成ループと同じく Unavailable / 非表示顧客はスキップ（generic-{k}.png 未出力）
-                    if(spec.Layout=="Unavailable" || LabelCatalog.IsHiddenCustomer(spec.Customer)) continue;
-                    int x=((k-4)%2)*600, y=((k-4)/2)*310;
-                    g.DrawString(LabelCatalog.Customers[spec.Customer],title,Brushes.Black,x+18,y+8);
-                    g.DrawString(spec.Format,subtitle,Brushes.Black,x+18,y+40);
-                    using(Image label=Image.FromFile(Path.Combine(folder,"generic-"+k+".png"))) {
-                        float zoom=Math.Min(550f/label.Width,215f/label.Height);
-                        float w=label.Width*zoom,h=label.Height*zoom;
-                        g.DrawImage(label,x+25+(550-w)/2,y+75+(215-h)/2,w,h);
-                        g.DrawRectangle(Pens.Gray,x+25+(550-w)/2,y+75+(215-h)/2,w,h);
-                    }
-                }
-                sheet.Save(Path.Combine(folder,"new-labels.png"));
-            }
-            DrawToBitmapAndSave(folder);
-            Hide();
-            File.WriteAllText(Path.Combine(folder,"verification.txt"),"PASS: "+LabelCatalog.Items.Length+" layouts; representative empty/short/long names (existing layouts 0..20, additions 0/10/20); print rendering; "+LabelCatalog.Customers.Length+" customers; all color groups and legends; surname spacing; mixed-size selection at start/middle/end and 100-character names, input editing clears selection, format/customer preservation; fixed QC; number validation and sharing; Yotsuba 4/5 digits and truncation; paper selection. No print job sent.",Encoding.UTF8);
-        }
-        void VerifyAdditions(string folder) {
-            if(LabelCatalog.NameForPrint(LabelCatalog.Items[29],"山田　太郎")!="山 田" || LabelCatalog.NameForPrint(LabelCatalog.Items[30],"佐々木 太郎")!="佐々木") throw new Exception("ホッカン苗字間隔検証失敗");
-            if(LabelRenderer.Validate(35,new LabelData())!=null || LabelCatalog.ColorName(35,new LabelData())!="赤") throw new Exception("QC固定ネーム検証失敗");
-            foreach(int k in new int[]{16,27,28,31,33,34}) {
-                kinds.SelectedIndex=k;
-                string[] groups=LabelCatalog.ColorGroups(k), colors=LabelCatalog.GroupColors(k);
-                for(int i=0;i<groups.Length;i++) {
-                    colorDepartment.SelectedIndex=i;
-                    bool found=false;
-                    foreach(Label card in colorLegend) if(card.Visible && card.Text.Contains("【"+groups[i]+"】") && card.BackColor==LabelCatalog.Swatch(colors[i])) found=true;
-                    if(!found || largePlacement.Visible || LabelCatalog.ColorName(k,Current())!=colors[i] || sampleColor.BackColor!=BackColor) throw new Exception("色付き一覧検証失敗 "+k);
-                }
-            }
-            kinds.SelectedIndex=36; person.Text="アン ティ アン ツオン";
-            if(LabelRenderer.Validate(36,Current())==null) throw new Exception("未指定の実習生名を許可しています");
-            foreach(int start in new int[]{0,6,9}) {
-                person.Select(start,2); SetEmphasis();
-                if(Current().EmphasisStart!=start || Current().EmphasisLength!=2 || LabelRenderer.Validate(36,Current())!=null) throw new Exception("拡大部分の選択失敗");
-                preview.Image.Save(Path.Combine(folder,"mixed-position-"+start+".png"));
-            }
-            person.Select(3,0); SetEmphasis(); if(emphasisStart!=9) throw new Exception("未選択クリックで指定が壊れました");
-            person.Text="ブイ　ティ　ツオン アン"; if(emphasisStart!=-1 || LabelRenderer.Validate(36,Current())==null) throw new Exception("氏名編集時の指定解除失敗");
-            person.Select(person.Text.LastIndexOf("アン"),2); SetEmphasis();
-            kinds.SelectedIndex=33; colorDepartment.SelectedIndex=1; kinds.SelectedIndex=35; kinds.SelectedIndex=36;
-            if(!LabelCatalog.HasEmphasis(Current()) || Current().Person!="ブイ ティ ツオン アン") throw new Exception("実習生形式間の指定保持失敗");
-            SelectedCustomerIndex=0; kinds.SelectedIndex=36;
-            if(!LabelCatalog.HasEmphasis(Current())) throw new Exception("実習生顧客間の指定保持失敗");
-            kinds.SelectedIndex=33; if(colorDepartment.Text!="派遣") throw new Exception("めむろ区分保持失敗");
-            kinds.SelectedIndex=36;
-            foreach(int len in new int[]{2,20,50,100}) {
-                person.Text=new string('山',len); person.Select(len/2,1); SetEmphasis();
-                if(LabelRenderer.Validate(36,Current())!=null || status.Text.StartsWith("処理できません")) throw new Exception("長い実習生名失敗");
-                using(Bitmap b=new Bitmap(800,500)) using(Graphics g=Graphics.FromImage(b)) {
-                    g.Clear(Color.White); g.ScaleTransform(2.54f,2.54f); LabelRenderer.Draw(g,36,Current());
-                    for(int x=0;x<b.Width;x++) for(int y=0;y<b.Height;y++) if(b.GetPixel(x,y).R<128 && (x<5 || x>=795 || y<5 || y>=495)) throw new Exception("実習生名の枠外印字");
-                    b.Save(Path.Combine(folder,"mixed-length-"+len+".png"));
-                }
-            }
-            person.Text="ブイ ティ ツオン アン"; person.Select(person.Text.LastIndexOf("アン"),2); SetEmphasis();
-            using(Bitmap b=new Bitmap(Width,Height)) { DrawToBitmap(b,new Rectangle(0,0,Width,Height)); b.Save(Path.Combine(folder,"window-memuro.png")); }
-        }
-        void DrawToBitmapAndSave(string folder) { using(Bitmap b=new Bitmap(Width,Height)) { DrawToBitmap(b,new Rectangle(0,0,Width,Height)); b.Save(Path.Combine(folder,"window.png")); } }
-        int KindForRow(int row) { for(int k=0;k<LabelCatalog.Items.Length;k++) if(LabelCatalog.Items[k].PreviousSourceRow==row) return k; throw new Exception("旧登録のExcel行が見つかりません "+row); }
-        public void VerifyLayoutUpdates(string folder) {
-            Directory.CreateDirectory(folder); ShowInTaskbar=false; Opacity=0; Show(); Application.DoEvents();
-            // Shown 後も起動時の貼り付け先帯が残ること
-            if(active!=0 || !smallPlacement.Visible || smallPlacement.Text.IndexOf("貼り付け先：")!=0 || smallPlacement.Height<=0)throw new Exception("表示直後に貼り付け先帯が出ない");
-            if(!garmentSummary.Visible || garmentSummary.Height<=0)throw new Exception("表示直後に商品対応帯が出ない");
-            if(largePlacement.Text.IndexOf("【選択中】")>=0)throw new Exception("表示直後に【選択中】対応表が出ている");
-            int initialHeight=ClientSize.Height;
-            foreach(int row in new int[]{45,74,90,146,152,153,99,20,144,129}) {
-                kinds.SelectedIndex=KindForRow(row); LabelSpec spec=LabelCatalog.Items[active];
-                if(department.Items.Count>0) department.SelectedIndex=0;
-                if(colorDepartment.Items.Count>0) colorDepartment.SelectedIndex=0;
-                person.Text=spec.Reading=="カタカナ"?"ヤマダ タロウ":"山田 太郎";
-                if(spec.NumberLength>0) number.Text="1234567890".Substring(0,spec.NumberLength); else number.Text="60";
-                if(spec.Layout=="CohortName") role.Text="5";
-                if(garmentSummary.Visible && garmentSummary.Bottom>smallPlacement.Top) throw new Exception("商品対応帯が重なっています "+row);
-                if(smallPlacement.Bottom>largePlacement.Top || largePlacement.Bottom>guide.Top || status.Bottom>ClientSize.Height) throw new Exception("ガイド配置が重なっています "+row);
-                File.AppendAllText(Path.Combine(folder,"guide-sizes.txt"),row+": "+smallPlacement.Height+" / "+smallPlacement.Text.Length+" characters\r\n");
-                using(Bitmap b=new Bitmap(Width,Height)) { DrawToBitmap(b,new Rectangle(0,0,Width,Height)); b.Save(Path.Combine(folder,"window-row-"+row+".png")); }
-            }
-            kinds.SelectedIndex=0;
-            if(ClientSize.Height!=initialHeight) throw new Exception("ガイド切替後に画面高さが戻りません");
-            Hide(); File.WriteAllText(Path.Combine(folder,"verification.txt"),"PASS: long placement wraps without overlap; color and cohort guides; fixed-font notice; changing formats restores original window height. No print job sent.",Encoding.UTF8);
-        }
-        void VerifyBulkAdditions(string folder) {
-            if(LabelCatalog.Items.Length!=235 || LabelCatalog.Customers.Length!=135 || LabelCatalog.VisibleCustomerCount()!=131) throw new Exception("登録件数不一致 "+LabelCatalog.Items.Length+"/"+LabelCatalog.Customers.Length+"/"+LabelCatalog.VisibleCustomerCount());
-            foreach(int row in new int[]{45,46,74,108+1,132+1}) {
-                kinds.SelectedIndex=KindForRow(row); department.SelectedIndex=0;
-                if(LabelCatalog.ColorGroups(active).Length>0) { colorDepartment.SelectedIndex=1; if(colorDepartment.Bounds.IntersectsWith(department.Bounds)) throw new Exception("部署と色の入力欄が重なっています"); }
-                person.Text="山田 太郎"; if(LabelRenderer.Validate(active,Current())!=null) throw new Exception("部署と色の入力検証失敗");
-            }
-            kinds.SelectedIndex=KindForRow(19); colorDepartment.SelectedIndex=0; kinds.SelectedIndex=KindForRow(20); colorDepartment.SelectedIndex=1; number.Text="60";
-            if(LabelCatalog.ColorName(active,Current())!="赤") throw new Exception("Mサイズ色失敗");
-            kinds.SelectedIndex=KindForRow(19); if(colorDepartment.Text!="社員") throw new Exception("別の区分を持つ形式の入力保持失敗");
-            kinds.SelectedIndex=KindForRow(20); if(colorDepartment.Text!="M") throw new Exception("サイズ保持失敗");
-            colorDepartment.SelectedIndex=10; header.Text="10L"; if(LabelRenderer.Validate(active,Current())!=null || LabelCatalog.ColorName(active,Current())!="白") throw new Exception("その他サイズ検証失敗");
-            kinds.SelectedIndex=KindForRow(27); number.Text="0123"; if(LabelRenderer.Validate(active,Current())!=null) throw new Exception("4桁の先頭ゼロ失敗"); number.Text="123"; if(LabelRenderer.Validate(active,Current())==null) throw new Exception("番号桁数検証失敗");
-            kinds.SelectedIndex=KindForRow(146); person.Text="テキ シホウ"; number.Text="0123456";
-            string[] cycle={"赤","緑","青","白"};
-            for(int n=1;n<=12;n++) { role.Text=n.ToString(); if(LabelCatalog.ColorName(active,Current())!=cycle[(n-1)%4] || LabelRenderer.Validate(active,Current())!=null) throw new Exception("期生色ループ失敗"); }
-            foreach(string bad in new string[]{"0","-1","abc","1000"}) { role.Text=bad; if(LabelRenderer.Validate(active,Current())==null) throw new Exception("期生入力検証失敗"); }
-            if(LabelCatalog.Circled(13)!="⑬" || LabelCatalog.Circled(21)!="㉑" || LabelCatalog.Circled(50)!="㊿" || LabelCatalog.Circled(51)!="(51)") throw new Exception("丸数字変換失敗");
-            kinds.SelectedIndex=KindForRow(73); colorDepartment.SelectedIndex=0; person.Text=new string('山',20); if(LabelRenderer.Validate(active,Current())==null) throw new Exception("固定文字サイズのはみ出し検証失敗");
-            kinds.SelectedIndex=KindForRow(71); person.Text="山田 太郎"; role.Text="主任"; preview.Image.Save(Path.Combine(folder,"role-present.png")); role.Text=""; preview.Image.Save(Path.Combine(folder,"role-absent.png"));
-            kinds.SelectedIndex=KindForRow(121); colorDepartment.SelectedIndex=0;person.Text="山田 太郎";if(LabelRenderer.Validate(active,Current())!=null || LabelCatalog.ColorName(active,Current())!="青")throw new Exception("山川牧場の記載済み男性用の検証失敗");
-            kinds.SelectedIndex=KindForRow(129); if(LabelRenderer.Validate(active,Current())==null || person.Visible || number.Visible || numberPart1.Visible) throw new Exception("無地ガイド検証失敗");
-            kinds.SelectedIndex=KindForRow(154); colorDepartment.SelectedIndex=0; person.Text=""; lowerPerson.Text=""; if(LabelRenderer.Validate(active,Current())==null) throw new Exception("上段未入力の検証失敗"); person.Text="ヤマダ"; lowerPerson.Text=""; if(LabelRenderer.Validate(active,Current())!=null) throw new Exception("上段のみの入力検証失敗"); lowerPerson.Text="タロウ";
-            // 色確認専用区分は未選択でも印刷可。選択時は従来色。SizeNumber・必須部署は維持。
-            kinds.SelectedIndex=KindForRow(47); person.Text="山田 太郎"; colorDepartment.SelectedIndex=-1;
-            if(LabelCatalog.ColorName(active,Current())!="未指定") throw new Exception("色区分未選択の表示が未指定でない");
-            if(LabelRenderer.Validate(active,Current())!=null) throw new Exception("色確認専用未選択で印刷できない");
-            colorDepartment.SelectedIndex=0; if(LabelCatalog.ColorName(active,Current())!="緑" || LabelRenderer.Validate(active,Current())!=null) throw new Exception("色確認専用選択時の色検証失敗");
-            colorDepartment.SelectedIndex=1; if(LabelCatalog.ColorName(active,Current())!="青") throw new Exception("色確認専用の夜間色失敗");
-            kinds.SelectedIndex=KindForRow(20); number.Text="60"; colorDepartment.SelectedIndex=-1;
-            if(LabelRenderer.Validate(active,Current())==null) throw new Exception("印字用サイズ未選択を許可している");
-            colorDepartment.SelectedIndex=1; if(LabelCatalog.ColorName(active,Current())!="赤" || LabelRenderer.Validate(active,Current())!=null) throw new Exception("サイズ選択時の印刷検証失敗");
-            kinds.SelectedIndex=KindForRow(45); department.SelectedIndex=-1; colorDepartment.SelectedIndex=-1; person.Text="山田 太郎";
-            if(LabelRenderer.Validate(active,Current())==null) throw new Exception("必須部署未入力を許可している");
-            department.SelectedIndex=0; if(LabelRenderer.Validate(active,Current())!=null) throw new Exception("部署入力後も色未選択で印刷できない");
-            colorDepartment.SelectedIndex=1; if(LabelCatalog.ColorName(active,Current())!="赤") throw new Exception("性別選択時の色検証失敗");
-            using(Bitmap b=new Bitmap(Width,Height)) { DrawToBitmap(b,new Rectangle(0,0,Width,Height)); b.Save(Path.Combine(folder,"window-bulk.png")); }
-            File.WriteAllText(Path.Combine(folder,"bulk-verification.txt"),"PASS: 131 visible customers / 235 formats (catalog slots 135); independent department and color controls; distinct color rules retain selections; numeric lengths including leading zero; cohort colors 1..12; invalid cohorts; circled numbers; fixed font overflow; optional role; blank label; specified male color; two-row surname/given name; optional color-only groups; required print size/department.",Encoding.UTF8);
-        }
     }
     static class Program
     {
@@ -2079,55 +1557,55 @@ public MainForm(string settingsFile)
                     using(GenericLabelForm generic=new GenericLabelForm(new UserSettings(settings))) generic.Verify(args[1]);
                     return 0;
                 }
-                if(args.Length==2 && args[0]=="--verify-batch") {
-                    BatchVerification.Run(args[1]);
-                    return 0;
+                NameSourceClient.EnsureTlsConfigured();
+                string apiKey = NameSourceClient.LoadApiKey();
+                NameSourceFetchResult cachedCheck;
+                if(string.IsNullOrEmpty(apiKey) && !NameSourceClient.TryLoadCache(out cachedCheck)) {
+                    string entered;
+                    if(NameSourceClient.PromptApiKey(null, true, out entered)) {
+                        NameSourceClient.SaveApiKey(entered);
+                        apiKey = entered;
+                    }
                 }
-                bool isVerifyMode = args.Length >= 1 && args[0].StartsWith("--verify");
-                NameSourceFetchResult startupSource = null;
-                if(!isVerifyMode) {
-                    NameSourceClient.EnsureTlsConfigured();
-                    string apiKey = NameSourceClient.LoadApiKey();
-                    NameSourceFetchResult cachedCheck;
-                    if(string.IsNullOrEmpty(apiKey) && !NameSourceClient.TryLoadCache(out cachedCheck)) {
-                        string entered;
-                        if(NameSourceClient.PromptApiKey(null, true, out entered)) {
-                            NameSourceClient.SaveApiKey(entered);
-                            apiKey = entered;
-                        }
+                NameSourceFetchResult startupSource = NameSourceClient.Fetch(apiKey);
+                if(!startupSource.Success && startupSource.Unauthorized) {
+                    string entered;
+                    if(NameSourceClient.PromptApiKey(null, false, out entered)) {
+                        NameSourceClient.SaveApiKey(entered);
+                        startupSource = NameSourceClient.Fetch(entered);
                     }
-                    startupSource = NameSourceClient.Fetch(apiKey);
-                    if(!startupSource.Success && startupSource.Unauthorized) {
-                        string entered;
-                        if(NameSourceClient.PromptApiKey(null, false, out entered)) {
-                            NameSourceClient.SaveApiKey(entered);
-                            startupSource = NameSourceClient.Fetch(entered);
-                        }
-                    }
-                    if(!startupSource.Success) {
-                        MessageBox.Show(
-                            startupSource.ErrorMessage + "\r\n\r\n指示書デスクのサーバー接続と APIキーを確認してから、もう一度起動してください。",
-                            "ラベル定義の読み込みエラー",
-                            MessageBoxButtons.OK,
-                            MessageBoxIcon.Error);
-                        return 1;
-                    }
-                    LoadedCatalog loaded = NameSourceLoader.ParseJson(startupSource.Json);
-                    LabelCatalog.ApplyDynamicCatalog(loaded);
                 }
+                if(!startupSource.Success) {
+                    MessageBox.Show(
+                        startupSource.ErrorMessage + "\r\n\r\n指示書デスクのサーバー接続と APIキーを確認してから、もう一度起動してください。",
+                        "ラベル定義の読み込みエラー",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Error);
+                    return 1;
+                }
+                LoadedCatalog loaded;
+                try {
+                    loaded = NameSourceLoader.ParseJson(startupSource.Json);
+                } catch(Exception parseEx) {
+                    MessageBox.Show(
+                        "ラベル定義の読み込みに失敗しました。\r\n" + parseEx.Message,
+                        "ラベル定義の読み込みエラー",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Error);
+                    return 1;
+                }
+                LabelCatalog.ApplyDynamicCatalog(loaded);
                 using(MainForm form=new MainForm(settings)) {
-                    if(startupSource != null) form.SetInitialSourceResult(startupSource);
-                    if(args.Length==2 && args[0]=="--verify") form.Verify(args[1]);
-                    else if(args.Length==2 && args[0]=="--verify-layout") form.VerifyLayoutUpdates(args[1]);
-                    else if(args.Length==2 && args[0]=="--verify-features") form.VerifyFeatures(args[1]);
-                    else if(args.Length==2 && args[0]=="--verify-latest") form.VerifyLatest(args[1]);
-                    else if(args.Length==2 && args[0]=="--verify-retained") form.VerifyRetainedInputs(args[1]);
-                    else { form.Shown += delegate { AutoUpdater.StartCheck(form); }; Application.Run(form); }
+                    form.SetInitialSourceResult(startupSource);
+                    form.Shown += delegate { AutoUpdater.StartCheck(form); };
+                    Application.Run(form);
                 }
                 return 0;
             }
-            catch(Exception ex) { if(args.Length>1) { Directory.CreateDirectory(args[1]); File.WriteAllText(Path.Combine(args[1],"error.txt"),ex.ToString()); } else MessageBox.Show(ex.Message,"起動エラー"); return 1; }
+            catch(Exception ex) {
+                MessageBox.Show(ex.Message, "起動エラー", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return 1;
+            }
         }
     }
 }
-

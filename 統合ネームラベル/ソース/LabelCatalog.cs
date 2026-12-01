@@ -19,9 +19,9 @@ namespace UnifiedLabels
         public string[] Titles;
         /// <summary>期生色の1始まり対応表。null＝Groups/Colorsの周期。空文字＝未設定。</summary>
         public string[] CohortColors;
-        /// <summary>番号は任意（未入力なら番号行なしで印字。入力時は桁数を検証）。例：弁釜。</summary>
+        /// <summary>番号は任意（未入力なら番号行なしで印字。入力時は桁数を検証）。</summary>
         public bool OptionalNumber;
-        /// <summary>「名前のみ」チェックを表示（期生の丸数字・社員番号を印字しない。色は期生で決定）。例：弁釜函館実習生。</summary>
+        /// <summary>「名前のみ」チェックを表示（期生の丸数字・社員番号を印字しない。色は期生で決定）。</summary>
         public bool NameOnlyOption;
         public bool SurnameOnly, SpaceSurname, StrictFont;
         public bool SurnameSizing, ColorFromDepartment, UnknownSize, IndentUpper;
@@ -31,7 +31,7 @@ namespace UnifiedLabels
         public bool SpaceFurigana;
         /// <summary>カタカナ入力のみ受け付ける（漢字印字なしの案内・検証）。</summary>
         public bool KatakanaOnly;
-        /// <summary>十勝大福本舗の大ネームなど。氏名を「上段」「下段」の別欄で入力する。下段が空なら上段だけ1段印字。旧タスクの「苗字 名前」は最初のスペースで分ける。</summary>
+        /// <summary>氏名を「上段」「下段」の別欄で入力する。下段が空なら上段だけ1段印字。旧タスクの「苗字 名前」は最初のスペースで分ける。</summary>
         public bool SeparateNameLines;
         /// <summary>部署なしで常にラベル色（白・青・緑・赤・黄）を選ぶ。未選択でも印刷可。タスク追加時は必須。形式を変えると選択は残さない。</summary>
         public bool ManualLabelColor;
@@ -76,8 +76,7 @@ namespace UnifiedLabels
         /// <summary>役職／ふりがな／☆／名前1文字など、独立して描画される役職欄用。</summary>
         public bool UsesRoleFont {
             get {
-                // Legacy は Umios 札幌・大ネーム（QR）のみ role 欄を出す（よつ葉・だるまは role 非表示で UI 抑止）。
-                // Layout=QR（十勝など）も同じ描画経路で役職ptが必要。
+                // Legacy（kind=3）と Layout=QR は役職欄を描画するため役職ptが必要。
                 return Layout=="Legacy" || Layout=="QR" || Layout=="RoleName" || Layout=="DeptRoleName" || Layout=="DeptFurigana"
                     || Layout=="StarRoman" || Layout=="InitialName" || Layout=="InitialMixed";
             }
@@ -110,7 +109,7 @@ namespace UnifiedLabels
         }
         public static FontStyle StyleForHeader(LabelSpec s) {
             string family=s!=null && s.HeaderFamily!=""?s.HeaderFamily:(s==null?null:s.Family);
-            // 布目など：上段は通常、下段のみ太字（ForceBold は氏名側のみ）。
+            // 上段と下段で別フォントのときは、ForceBold を氏名側のみに適用する。
             if(s!=null && s.ForceBold && (s.HeaderFamily=="" || s.HeaderFamily==s.Family)) return FontStyle.Bold;
             return StyleFor(family);
         }
@@ -197,50 +196,21 @@ namespace UnifiedLabels
         /// <summary>顧客選択肢から除外する（契約終了・重複統合）。配列位置は維持。</summary>
         public static bool IsHiddenCustomer(int customer) {
             if(customer<0 || customer>=Customers.Length) return true;
-            if(UsingDynamicCatalog) {
-                if(DynamicHiddenIndices.Contains(customer)) return true;
-                string dn=Customers[customer];
-                return string.IsNullOrEmpty(dn) || DynamicHiddenNames.Contains(dn);
-            }
-            string name=Customers[customer];
-            return name=="ホワイトファーム" || name=="あすかHOUSE" || name=="日綜中垣病院" || name=="日通帯広運輸";
+            if(DynamicHiddenIndices.Contains(customer)) return true;
+            string dn=Customers[customer];
+            return string.IsNullOrEmpty(dn) || DynamicHiddenNames.Contains(dn);
         }
         public static bool IsHiddenCustomerName(string name) {
-            if(UsingDynamicCatalog) return string.IsNullOrEmpty(name) || DynamicHiddenNames.Contains(name);
-            return name=="ホワイトファーム" || name=="あすかHOUSE" || name=="日綜中垣病院" || name=="日通帯広運輸";
+            return string.IsNullOrEmpty(name) || DynamicHiddenNames.Contains(name);
         }
-        public static string[] Customers=CreateCustomers();
+        public static string[] Customers=new string[0];
         public static string[] DepartmentNames(int kind) {
-            if(Items[kind].Departments!=null) return Items[kind].Departments;
-            if(Items[kind].HasApiSpec) return null;
-            if(kind==3) return new string[]{"製造課 冷食","製造課 ハムソー","工務課","商品開発課","生産管理課","総務課","調達課","品質保証部"};
-            if(kind==21) return new string[]{"製造課(加工)","製造課(食肉)"};
-            if(kind==25 || kind==26) return new string[]{"と畜場","加工場"};
-            return null;
+            if(kind<0 || kind>=Items.Length) return null;
+            return Items[kind].Departments;
         }
-        public static readonly string[] ColorDepartments={"サラダ","仕分","トリミング","前洗浄","入荷・払出","計量","脱水洗浄","衛生","品質保証室","製造","事務","社長"};
-        public static readonly string[] DepartmentColors={"青","青","緑","緑","緑","赤","赤","赤","白","白","白","白"};
         public static string[] ColorGroups(int kind) {
             return Items[kind].Groups;
         }
-        /* Previous rules retained here as reference only.
-        static string[] PreviousColorGroups(int kind) {
-            int customer=Items[kind].Customer;
-            if(customer==10) return ColorDepartments;
-            if(customer==14) return new string[]{"日中","夜間"};
-            if(customer==16) return new string[]{"社員","パート"};
-            if(customer==18 && Items[kind].Layout=="Name") return new string[]{"職員","派遣"};
-            return new string[0];
-        }
-        public static string[] GroupColors(int kind) {
-            int customer=Items[kind].Customer;
-            if(customer==10) return DepartmentColors;
-            if(customer==14) return new string[]{"緑","青"};
-            if(customer==16) return new string[]{"青","白"};
-            if(customer==18 && Items[kind].Layout=="Name") return new string[]{"青","緑"};
-            return new string[0];
-        }
-        */
         public static string[] GroupColors(int kind) { return Items[kind].Colors; }
         /// <summary>部署で色が決まる形式か（部署の直接入力を許可する対象）。性別・区分などは対象外。</summary>
         public static bool DepartmentColorFreeInput(int kind) {
@@ -256,7 +226,7 @@ namespace UnifiedLabels
             string g=SelectedGroup(kind,d)??"";
             return g.Trim()!="" && Array.IndexOf(ColorGroups(kind),g)<0;
         }
-        /// <summary>部署を持たない手動ラベル色（小川商店・実習生用）。一覧にない部署と同じ白・青・緑・赤・黄。</summary>
+        /// <summary>部署を持たない手動ラベル色。一覧にない部署と同じ白・青・緑・赤・黄。</summary>
         public static readonly string[] ManualLabelColors={"白","青","緑","赤","黄"};
         public static bool IsManualLabelColor(string color) {
             return !string.IsNullOrEmpty(color) && Array.IndexOf(ManualLabelColors,color)>=0;
@@ -268,7 +238,7 @@ namespace UnifiedLabels
                 string n=(c??"").Replace("?","").Replace("？","").Trim();
                 if(n!="" && n.IndexOf("指定",StringComparison.Ordinal)<0 && !found.Contains(n)) found.Add(n);
             }
-            foreach(string c in DepartmentColors) if(!found.Contains(c)) found.Add(c);
+            foreach(string c in ManualLabelColors) if(!found.Contains(c)) found.Add(c);
             string[] order={"白","青","緑","赤","黄","オレンジ"};
             var result=new List<string>();
             foreach(string c in order) if(found.Contains(c)) result.Add(c);
@@ -306,9 +276,8 @@ namespace UnifiedLabels
             // 手動ラベル色（部署なし）。未選択は「未指定」（白とは別。印刷は止めない）
             if(Items[kind].ManualLabelColor)
                 return d!=null && IsManualLabelColor(d.CustomColor)?d.CustomColor:"未指定";
-            // 弁釜実習生（期生）：「ラベル色」欄で選んだ色を期生の色より優先
+            // 実習生（期生）：「ラベル色」欄で選んだ色を期生の色より優先
             if(Items[kind].Layout=="CohortName" && d!=null && !string.IsNullOrEmpty(d.CustomColor)) return d.CustomColor;
-            if(Items[kind].Layout=="DeptOnly" && Items[kind].FixedColor=="緑？")return d.Header.Replace(" ","").Replace("　","")=="鮮魚"?"緑？":"先方から指定";
             if(Items[kind].Layout=="CohortName" && Items[kind].CohortColors!=null) {
                 int n; if(!TryCohort(d.Role,out n) || n<1) return "未指定";
                 if(n>Items[kind].CohortColors.Length) return "未指定";
@@ -319,8 +288,7 @@ namespace UnifiedLabels
             string[] groups=ColorGroups(kind);
             // 未選択は「未指定」（白ラベル指定とは別。Swatch は中立の白背景のみ）
             if(groups.Length>0) { int n=Array.IndexOf(groups,SelectedGroup(kind,d)); if(n<0 && IsUnlistedDepartment(kind,d)) return string.IsNullOrEmpty(d.CustomColor)?"未指定":d.CustomColor; return n<0?"未指定":GroupColors(kind)[n]; }
-            if(Items[kind].HasApiSpec && !string.IsNullOrEmpty(Items[kind].DefaultColor)) return Items[kind].DefaultColor;
-            if(!Items[kind].HasApiSpec && (kind==20 || kind==23 || kind==24)) return "緑";
+            if(!string.IsNullOrEmpty(Items[kind].DefaultColor)) return Items[kind].DefaultColor;
             return Items[kind].White?"白":"先方から指定";
         }
         /// <summary>Groups の値が印字内容にも使われるか（色確認専用なら false）。</summary>
@@ -332,7 +300,7 @@ namespace UnifiedLabels
         }
         public static Color Swatch(string name) { name=name.Replace("?","").Replace("？","").Trim();return name=="青"?Color.LightSkyBlue:name=="緑"?Color.LightGreen:name=="赤"?Color.LightCoral:name=="黄"?Color.LightYellow:name=="オレンジ"?Color.PeachPuff:Color.White; }
         const string R="HG丸ｺﾞｼｯｸM-PRO", P="MS PGothic";
-        public static LabelSpec[] Items=CreateItems();
+        public static LabelSpec[] Items=new LabelSpec[0];
         public static int[] ForCustomer(int customer)
         { List<int> found=new List<int>(); for(int i=0;i<Items.Length;i++) if(Items[i].Customer==customer) found.Add(i); return found.ToArray(); }
         /// <summary>複数形式の顧客向け。Placement の衣類側と形式名（大/小ネーム等）から「白衣：大ネーム　白下：小ネーム」を組み立てる。1形式のみは空。</summary>
@@ -399,7 +367,7 @@ namespace UnifiedLabels
             return paren>0?s.Substring(0,paren):format;
         }
         public static Size Millimetres(int kind) { return Items[kind].Small?new Size(50,24):new Size(80,50); }
-        /// <summary>函館みかど（CompanyCodeName）の番号1欄あたりの最大桁。1～2桁が原則で、少し余裕を持たせる。</summary>
+        /// <summary>CompanyCodeName の番号1欄あたりの最大桁。1～2桁が原則で、少し余裕を持たせる。</summary>
         public const int CompanyCodePartMaxLength=4;
         /// <summary>3欄をハイフン結合したときの最大文字数（4-4-4）。</summary>
         public const int CompanyCodeNumberMaxLength=14;
@@ -537,7 +505,7 @@ namespace UnifiedLabels
                 name=NameForPrint(s,upper);
             }
             if(s.Layout=="InitialMixed") return String.IsNullOrWhiteSpace(d.Role)?104:80;
-            // GOOD NEWS 大など：2文字80／3文字64／4文字以降は MaximumFont(上限)へフィット
+            // 2文字80／3文字64／4文字以降は MaximumFont(上限)へフィット
             if(s.SurnameSizing) {
                 if(!String.IsNullOrWhiteSpace(d.Role) && s.Layout!="Surname" && !s.SurnameOnly) return 56;
                 int n=name.Replace(" ","").Replace("　","").Length;
@@ -716,7 +684,7 @@ namespace UnifiedLabels
             LabelSpec s=Items[kind]; Size mm=Millimetres(kind); string name=NameForPrint(s,d.Person);
             if(s.Pending!="") { Line(g,"仕様確認中",P,Mm(1,1,mm.Width-2,mm.Height-2),16); return; }
             if(s.Layout=="Blank") return;
-            // Umios十勝 Layout=QR → kind=3 描画（札幌と同経路：数字X維持・QR横中央＝数字横中央）。部署・役職・氏名は kind=3 既存のまま。
+            // Layout=QR → kind=3 描画（同経路：数字X維持・QR横中央＝数字横中央）。部署・役職・氏名は kind=3 既存のまま。
             if(s.Layout=="QR") { LabelRenderer.Draw(g,3,d); return; }
             if(s.Layout=="MixedName") {
                 float emph=PickFont(42,d.PersonFontSet,d.PersonFontPt);
@@ -838,8 +806,8 @@ namespace UnifiedLabels
             if(s.Layout=="SizeNumber") name=(d.ColorDepartment.StartsWith("その他")?d.Header:d.ColorDepartment)+" "+d.Number;
             int value;
             if(s.Layout=="PrefixName") name=(Int32.TryParse(d.Number,out value)?Circled(value):d.Number)+(s.Reading=="半角カタカナ"?" ":"")+name;
-            // 番号任意の形式（弁釜）で番号が空なら「社員番号：」行を出さず、本文だけを1段で印字
-            // 「名前のみ」（弁釜函館）：丸数字・社員番号を付けず、氏名だけを1段・中央で印字
+            // 番号任意の形式で番号が空なら番号行を出さず、本文だけを1段で印字
+            // 「名前のみ」：丸数字・社員番号を付けず、氏名だけを1段・中央で印字
             bool nameOnly=s.NameOnlyOption && d.NameOnly;
             bool noNumberLine=nameOnly || (s.OptionalNumber && String.IsNullOrWhiteSpace(d.Number) && (s.Layout=="NumberName" || s.Layout=="CohortName"));
             if(s.Layout=="CohortName" && !nameOnly) name=(TryCohort(d.Role,out value)?Circled(value):d.Role)+" "+name;
