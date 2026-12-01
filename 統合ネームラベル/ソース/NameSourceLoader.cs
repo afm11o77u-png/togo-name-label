@@ -193,6 +193,7 @@ namespace UnifiedLabels
             {
                 HasApiSpec = true,
                 SettingsIdentity = Str(app, "settingsIdentity"),
+                Memo = Str(row, "memo").Trim(),
                 SourceRow = Int(app, "sourceRow", 0),
                 PreviousSourceRow = Int(app, "previousSourceRow", 0),
                 HiddenCustomer = hiddenCustomer,

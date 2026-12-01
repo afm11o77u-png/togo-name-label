@@ -46,7 +46,7 @@ namespace UnifiedLabels
         public StringAlignment UpperLineAlign=StringAlignment.Center, MiddleLineAlign=StringAlignment.Center, LowerLineAlign=StringAlignment.Center;
         // 中・下段の左右揃え（上段は IndentUpper）。
         public StringAlignment MiddleAlign=StringAlignment.Center, LowerAlign=StringAlignment.Center;
-        public string ColorGuide="", InputCaption="", SettingsIdentity="";
+        public string ColorGuide="", InputCaption="", SettingsIdentity="", Memo="";
         // API(spec)から読み込んだ拡張・例外プロパティ（直書きの番号分岐をspec値で置換）
         public bool HasApiSpec;
         public string DefaultColor="", RendererKind="", GarmentSummaryOverride="";
