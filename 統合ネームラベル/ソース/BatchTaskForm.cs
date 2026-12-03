@@ -375,7 +375,9 @@ namespace UnifiedLabels
             StartPosition=FormStartPosition.CenterParent; MaximizeBox=false; MinimizeBox=false;
             Font=new Font("Yu Gothic UI",9f);
             int y=16;
-            AddLabel("部署/見出し",y); header.SetBounds(140,y,280,24); header.Text=task.Data.Header; Controls.Add(header); y+=32;
+            bool fixedHeading=task.Kind<2 || (task.Kind>=0 && task.Kind<LabelCatalog.Items.Length && (LabelCatalog.Items[task.Kind].Layout=="HeadingName" || LabelCatalog.Items[task.Kind].Layout=="CompanyCodeName" || LabelCatalog.Items[task.Kind].Layout=="Fixed" || LabelCatalog.Items[task.Kind].Layout=="FixedSingle"));
+            string fixedText=(fixedHeading && task.Kind>=0 && task.Kind<LabelCatalog.Items.Length && !string.IsNullOrEmpty(LabelCatalog.Items[task.Kind].Heading))?LabelCatalog.Items[task.Kind].Heading:task.Data.Header;
+            AddLabel(fixedHeading?"会社名（定型）":"部署/見出し",y); header.SetBounds(140,y,280,24); header.Text=fixedText; header.ReadOnly=fixedHeading; Controls.Add(header); y+=32;
             AddLabel("役職/期生など",y); role.SetBounds(140,y,280,24); role.Text=task.Data.Role; Controls.Add(role); y+=32;
             if(separateLines) {
                 string upper, lower;

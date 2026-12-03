@@ -84,7 +84,10 @@ namespace UnifiedLabels
                 size = LabelCatalog.PickFont(size, d.PersonFontSet, d.PersonFontPt);
                 y = n <= 5 ? (small ? 53 : 113) : n <= 7 ? (small ? 58 : 118) : (small ? 65 : 125);
                 // Large 2-row (kind 1): shift company/header down ~2.5mm (10 units of 0.01"); keep small and name Y unchanged.
-                Text(g, d.Header, rounded, LabelCatalog.PickFont(small ? 16 : 26, d.HeaderFontSet, d.HeaderFontPt), 0, small ? 19 : 43);
+                string headingText = (kind < LabelCatalog.Items.Length && !string.IsNullOrEmpty(LabelCatalog.Items[kind].Heading))
+                    ? LabelCatalog.Items[kind].Heading
+                    : d.Header;
+                Text(g, headingText, rounded, LabelCatalog.PickFont(small ? 16 : 26, d.HeaderFontSet, d.HeaderFontPt), 0, small ? 19 : 43);
             }
             else
             {
