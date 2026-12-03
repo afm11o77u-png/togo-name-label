@@ -741,8 +741,9 @@ namespace UnifiedLabels
                         title=role;
                         roleValue=furigana!=""?furigana:"";
                     } else if(furigana!="") roleValue=furigana;
+                    bool fixedHeading=kind<2 || importSpec.Layout=="HeadingName" || importSpec.Layout=="CompanyCodeName" || importSpec.Layout=="Fixed" || importSpec.Layout=="FixedSingle";
                     LabelData d=new LabelData {
-                        Header=dept, Role=roleValue, Title=title, Person=person, Number=number,
+                        Header=fixedHeading?(importSpec.Heading??""):dept, Role=roleValue, Title=title, Person=person, Number=number,
                         ColorDepartment=group, Digits=4
                     };
                     // 手動ラベル色の形式は「区分」列の白・青・緑・赤・黄をラベル色として使う（部署は不要）
