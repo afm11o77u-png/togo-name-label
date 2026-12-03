@@ -399,6 +399,43 @@ namespace UnifiedLabels
 
     public sealed class PrintDocumentBatchJobSender : IBatchJobSender
     {
+        public static PaperSize ChoosePaper(System.Collections.IEnumerable available, bool small)
+        {
+            if(available==null) return null;
+            string length=small?"24":"80";
+            foreach(PaperSize paper in available) {
+                if(paper==null || string.IsNullOrEmpty(paper.PaperName)) continue;
+                string name=paper.PaperName.Normalize(NormalizationForm.FormKC);
+                if(System.Text.RegularExpressions.Regex.IsMatch(name,@"(?<!\d)50(?!\d)")
+                    && System.Text.RegularExpressions.Regex.IsMatch(name,@"(?<!\d)"+length+@"(?!\d)"))
+                    return paper;
+            }
+            return null;
+        }
+
+        public static bool IsPaperMismatch(string paperName, bool small)
+        {
+            if(string.IsNullOrEmpty(paperName)) return false;
+            string name=paperName.Normalize(NormalizationForm.FormKC);
+            if(!System.Text.RegularExpressions.Regex.IsMatch(name,@"(?<!\d)50(?!\d)")) return false;
+            string expected=small?"24":"80";
+            string opposite=small?"80":"24";
+            return System.Text.RegularExpressions.Regex.IsMatch(name,@"(?<!\d)"+opposite+@"(?!\d)")
+                && !System.Text.RegularExpressions.Regex.IsMatch(name,@"(?<!\d)"+expected+@"(?!\d)");
+        }
+
+        public static PaperSize ResolvePaperSize(System.Collections.IEnumerable available, BatchTask task)
+        {
+            if(available==null || task==null) return null;
+            if(!string.IsNullOrEmpty(task.PaperName) && !IsPaperMismatch(task.PaperName,task.Small)) {
+                foreach(PaperSize p in available) {
+                    if(p!=null && p.PaperName==task.PaperName && (task.PaperWidth==0 || (p.Width==task.PaperWidth && p.Height==task.PaperHeight)))
+                        return p;
+                }
+            }
+            return ChoosePaper(available,task.Small);
+        }
+
         public bool Send(BatchTask task)
         {
             using(PrintDocument doc=new PrintDocument()) {
@@ -406,13 +443,8 @@ namespace UnifiedLabels
                 if(!doc.PrinterSettings.IsValid) throw new InvalidOperationException("プリンターが無効です: "+task.PrinterName);
                 doc.PrinterSettings.Copies=task.Copies;
                 doc.DefaultPageSettings.Landscape=task.Landscape;
-                if(!string.IsNullOrEmpty(task.PaperName)) {
-                    foreach(PaperSize p in doc.PrinterSettings.PaperSizes) {
-                        if(p.PaperName==task.PaperName && (task.PaperWidth==0 || (p.Width==task.PaperWidth && p.Height==task.PaperHeight))) {
-                            doc.DefaultPageSettings.PaperSize=p; break;
-                        }
-                    }
-                }
+                PaperSize resolved=ResolvePaperSize(doc.PrinterSettings.PaperSizes,task);
+                if(resolved!=null) doc.DefaultPageSettings.PaperSize=resolved;
                 doc.DocumentName="一括ネームラベル - "+task.CustomerName+" - "+task.FormatName;
                 LabelData data=task.Data.ToLabelData();
                 int kind=task.Kind;

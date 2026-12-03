@@ -308,7 +308,8 @@ namespace UnifiedLabels
         }
         readonly UserSettings preferences;
 readonly Label offsetSummary=new Label(); PrintOffset temporaryOffset;
-string OffsetKey { get { var spec=LabelCatalog.Items[active]; return document.PrinterSettings.PrinterName+"|"+(spec.SettingsIdentity!=""?spec.SettingsIdentity:LabelCatalog.Customers[spec.Customer]+"|"+spec.Format+"|"+spec.Small+"|"+spec.Placement); } }
+string OffsetKeyFor(int kind) { var spec=LabelCatalog.Items[kind]; return document.PrinterSettings.PrinterName+"|"+(spec.SettingsIdentity!=""?spec.SettingsIdentity:LabelCatalog.Customers[spec.Customer]+"|"+spec.Format+"|"+spec.Small+"|"+spec.Placement); }
+string OffsetKey { get { return OffsetKeyFor(active); } }
 PrintOffset CurrentOffset() { return temporaryOffset??preferences.Get(OffsetKey); }
 public MainForm(string settingsFile)
         {
@@ -1008,7 +1009,7 @@ public MainForm(string settingsFile)
             UpdateNumberGuide();
             UpdateFontControls();
             if(companyCode) SyncCompanyCodePartsFromNumber();
-            document.DefaultPageSettings.Landscape=active==2 || active==3 || spec.Layout=="QR";
+            document.DefaultPageSettings.Landscape=LandscapeForKind(active);
             changing=false; Safe(UpdateSample); Safe(LoadPapers); UpdatePreview();
         }
         /// <summary>氏名欄の最大文字数。</summary>
@@ -1357,12 +1358,13 @@ public MainForm(string settingsFile)
         }
         static PaperSize ChoosePaper(System.Collections.IEnumerable available,int kind)
         {
-            string length=LabelCatalog.Items[kind].Small?"24":"80";
-            foreach(PaperSize paper in available) {
-                string name=paper.PaperName.Normalize(NormalizationForm.FormKC);
-                if(System.Text.RegularExpressions.Regex.IsMatch(name,@"(?<!\d)50(?!\d)") && System.Text.RegularExpressions.Regex.IsMatch(name,@"(?<!\d)"+length+@"(?!\d)")) return paper;
-            }
-            return null;
+            if(kind<0 || kind>=LabelCatalog.Items.Length) return null;
+            return PrintDocumentBatchJobSender.ChoosePaper(available,LabelCatalog.Items[kind].Small);
+        }
+        static bool LandscapeForKind(int kind)
+        {
+            if(kind<0 || kind>=LabelCatalog.Items.Length) return false;
+            return kind==2 || kind==3 || LabelCatalog.Items[kind].Layout=="QR";
         }
         string PaperError()
         {
@@ -1550,14 +1552,20 @@ public MainForm(string settingsFile)
         }
         BatchTask EnrichBatchTaskFromUi(BatchTask task)
         {
-            // 取込時に現在のプリンタ／用紙／オフセットを付与（印字内容・形式はタスク側を維持）
-            PaperSize paper=document.DefaultPageSettings.PaperSize;
-            PrintOffset offset=CurrentOffset();
+            // 取込時に現在のプリンタと、タスク形式（大/小・向き）に合う用紙・オフセットを付与
+            System.Collections.IEnumerable available=papers.Items.Count>0
+                ? (System.Collections.IEnumerable)papers.Items
+                : (document.PrinterSettings.IsValid ? (System.Collections.IEnumerable)document.PrinterSettings.PaperSizes : null);
+            PaperSize paper=PrintDocumentBatchJobSender.ChoosePaper(available,task.Small)
+                ?? document.DefaultPageSettings.PaperSize;
+            PrintOffset offset=(task.Kind>=0 && task.Kind<LabelCatalog.Items.Length)
+                ? preferences.Get(OffsetKeyFor(task.Kind))
+                : CurrentOffset();
             task.PrinterName=document.PrinterSettings.PrinterName??"";
             task.PaperName=paper!=null?paper.PaperName:"";
             task.PaperWidth=paper!=null?paper.Width:0;
             task.PaperHeight=paper!=null?paper.Height:0;
-            task.Landscape=document.DefaultPageSettings.Landscape;
+            task.Landscape=LandscapeForKind(task.Kind);
             task.OffsetX=offset.X; task.OffsetY=offset.Y;
             return task;
         }
