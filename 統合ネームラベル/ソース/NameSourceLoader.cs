@@ -179,6 +179,9 @@ namespace UnifiedLabels
             bool small = string.Equals(Str(label, "size"), "small", StringComparison.OrdinalIgnoreCase);
             string layout = Str(label, "layout");
             string family = Str(fonts, "family");
+            // 大名前だけ、spec にフォントが無いときネーム情報の「フォント」列を使う。ほかの形式は変えない。
+            if (layout == BigNameLabel.LayoutName && family.Trim().Length == 0)
+                family = Str(row, "font").Trim();
             string format = Str(text, "format");
             if (string.IsNullOrEmpty(format)) format = Str(row, "form_name");
             string placement = Str(text, "placement");

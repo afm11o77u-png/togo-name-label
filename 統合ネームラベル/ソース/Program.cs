@@ -1397,8 +1397,12 @@ public MainForm(string settingsFile)
         {
             if(!document.PrinterSettings.IsValid) return "プリンターを選択してください。";
             if(papers.SelectedItem==null) return "用紙を選択してください。";
-            if(active>=0 && active<LabelCatalog.Items.Length && BigNameLabel.IsBig(LabelCatalog.Items[active]) && !BigNameLabel.IsPaperOk(papers.SelectedItem as PaperSize))
-                return "用紙が 100 × 200mm ではありません。プリンター「"+BigNameLabel.PrinterName+"」の用紙に 100 × 200mm（縦）を登録してください。";
+            if(active>=0 && active<LabelCatalog.Items.Length && BigNameLabel.IsBig(LabelCatalog.Items[active])) {
+                if(!BigNameLabel.IsPaperOk(papers.SelectedItem as PaperSize))
+                    return "用紙が 100 × 200mm ではありません。プリンター「"+BigNameLabel.PrinterName+"」の用紙に 100 × 200mm（縦）を登録してください。";
+                string fontError=BigNameLabel.MissingFontMessage(LabelCatalog.Items[active]);
+                if(fontError!=null) return fontError;
+            }
             return null;
         }
         /// <summary>BigName のときだけ TSC TTP-247 へ切り替え、ほかの形式に戻るときは元のプリンターへ戻す。changing 中に呼ぶ（SelectPrinter は呼ばない）。</summary>

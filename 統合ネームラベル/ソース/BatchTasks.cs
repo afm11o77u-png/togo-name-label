@@ -124,7 +124,11 @@ namespace UnifiedLabels
         public static string ValidateForTask(int kind, LabelData d)
         {
             if(kind<0 || kind>=LabelCatalog.Items.Length) return "ラベル形式が不正です。";
-            if(BigNameLabel.IsBig(LabelCatalog.Items[kind])) return "この形式はタスクに追加できません。1枚ずつ印刷してください。";
+            if(BigNameLabel.IsBig(LabelCatalog.Items[kind])) {
+                string fontError=BigNameLabel.MissingFontMessage(LabelCatalog.Items[kind]);
+                if(fontError!=null) return fontError;
+                return "この形式はタスクに追加できません。1枚ずつ印刷してください。";
+            }
             string error=LabelRenderer.Validate(kind,d);
             if(error!=null) return error;
             LabelSpec s=LabelCatalog.Items[kind];
