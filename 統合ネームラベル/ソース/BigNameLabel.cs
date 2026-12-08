@@ -43,26 +43,41 @@ namespace UnifiedLabels
             return partial;
         }
 
-        /// <summary>394×787（1/100インチ、各 ±4）に近い用紙。なければ用紙名に 100 と 200 の両方があるもの。</summary>
+        /// <summary>寸法が合う用紙、なければ名前が USER で始まる用紙、それもなければ名前に 100 と 200 がある用紙。</summary>
         public static PaperSize ChoosePaper(System.Collections.IEnumerable available)
         {
             if(available == null) return null;
-            PaperSize named = null;
+            PaperSize user = null, named = null;
             foreach(object item in available) {
                 PaperSize paper = item as PaperSize;
                 if(paper == null) continue;
-                if(IsPaperOk(paper)) return paper;
+                if(PaperSizeMatches(paper)) return paper;
+                if(user == null && PaperNameStartsWithUser(paper)) user = paper;
                 if(named == null && PaperNameHasBothSizes(paper)) named = paper;
             }
-            return named;
+            return user ?? named;
         }
 
-        /// <summary>寸法が 100×200mm（縦）に近いか。用紙名は見ない。</summary>
+        /// <summary>100×200mm に近い寸法（縦横の入れ替わりも可）、または用紙名が USER で始まる。</summary>
         public static bool IsPaperOk(PaperSize paper)
         {
             if(paper == null) return false;
-            return Math.Abs(paper.Width - PaperWidthHundredths) <= PaperTolerance
+            return PaperSizeMatches(paper) || PaperNameStartsWithUser(paper);
+        }
+
+        static bool PaperSizeMatches(PaperSize paper)
+        {
+            bool portrait = Math.Abs(paper.Width - PaperWidthHundredths) <= PaperTolerance
                 && Math.Abs(paper.Height - PaperHeightHundredths) <= PaperTolerance;
+            bool swapped = Math.Abs(paper.Width - PaperHeightHundredths) <= PaperTolerance
+                && Math.Abs(paper.Height - PaperWidthHundredths) <= PaperTolerance;
+            return portrait || swapped;
+        }
+
+        static bool PaperNameStartsWithUser(PaperSize paper)
+        {
+            string name = (paper.PaperName ?? "").Trim();
+            return name.StartsWith("USER", StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>空白（半角・全角）を除いた文字数。サロゲートペアは1文字。</summary>

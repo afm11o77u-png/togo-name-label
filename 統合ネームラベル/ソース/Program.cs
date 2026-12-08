@@ -66,19 +66,20 @@ namespace UnifiedLabels
                 bool rotate=bigName || ((kind >= 0 && kind < LabelCatalog.Items.Length && LabelCatalog.Items[kind].RotatePrintOverride.HasValue)
                     ? LabelCatalog.Items[kind].RotatePrintOverride.Value
                     : (kind == 1 || (kind >= 4 && !LabelCatalog.Items[kind].Small && LabelCatalog.Items[kind].Layout != "QR")));
-                if(bigName) RotateBigName(g, pageBounds, BigNameLabel.RotateDegrees);
+                if(bigName) RotateBigName(g, BigNameLabel.RotateDegrees);
                 else if(rotate) { g.RotateTransform(-90); g.TranslateTransform(-pageBounds.Height,0); }
                 g.TranslateTransform((float)offset.X/.254f,(float)offset.Y/.254f);
                 Draw(g,kind,d);
             } finally { g.Restore(state); }
         }
-        /// <summary>BigName の回転。-90 のときは従来の大ネームと同じ式。90 のときは上下を逆にし、用紙の中に収まるよう縦にずらす。</summary>
-        static void RotateBigName(Graphics g, Rectangle pageBounds, float degrees)
+        /// <summary>BigName の回転。用紙は 100×200mm 縦と決め、pageBounds の大きさは使わない。</summary>
+        static void RotateBigName(Graphics g, float degrees)
         {
-            if(degrees==-90f) { g.RotateTransform(-90); g.TranslateTransform(-pageBounds.Height,0); return; }
+            const float paperHeight=787.4f, paperWidth=393.7f;
+            if(degrees==-90f) { g.RotateTransform(-90); g.TranslateTransform(-paperHeight,0); return; }
             g.RotateTransform(degrees);
-            if(degrees==90f) g.TranslateTransform(0,-pageBounds.Width);
-            else g.TranslateTransform(-pageBounds.Height,0);
+            if(degrees==90f) g.TranslateTransform(0,-paperWidth);
+            else g.TranslateTransform(-paperHeight,0);
         }
         public static void Draw(Graphics g, int kind, LabelData d)
         {
