@@ -27,7 +27,7 @@ namespace UnifiedLabels
 
         const int PaperWidthHundredths = 394, PaperHeightHundredths = 787, PaperTolerance = 4;
         const float WidthLimitMm = 198.1f;
-        const float WideBoxMm = 400f;
+        const float WideBoxMm = 2000f;
         const float TwoOrMorePt = 225.5f, SinglePt = 264f;
 
         public static bool IsBig(LabelSpec s) { return s != null && s.Layout == LayoutName; }
@@ -96,6 +96,7 @@ namespace UnifiedLabels
                 float sx = width > limit ? limit / width : 1f;
                 using(StringFormat format = new StringFormat(StringFormat.GenericTypographic)) {
                     format.FormatFlags |= StringFormatFlags.NoWrap;
+                    format.FormatFlags |= StringFormatFlags.NoClip;
                     format.Alignment = StringAlignment.Center;
                     format.LineAlignment = StringAlignment.Center;
                     GraphicsState state = g.Save();
