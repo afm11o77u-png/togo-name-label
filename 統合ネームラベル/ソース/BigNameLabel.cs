@@ -2,6 +2,7 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Printing;
+using System.Drawing.Text;
 using System.Globalization;
 using System.Text;
 
@@ -9,7 +10,8 @@ namespace UnifiedLabels
 {
     /// <summary>
     /// 大きな名前だけのラベル（デザイン 200×100mm 横、用紙 100×200mm 縦、TSC TTP-247）。
-    /// layout が BigName のときだけ使う。文字の大きさ・フォント・用紙・プリンター・向きはここで固定し、spec の値は読まない。
+    /// layout が BigName のときだけ使う。文字の大きさ・用紙・プリンター・向きはここで固定する。
+    /// フォント名だけ LabelSpec.Family（ネーム情報の「フォント」列）を使い、空なら MS Gothic。
     /// </summary>
     public static class BigNameLabel
     {
@@ -88,9 +90,19 @@ namespace UnifiedLabels
             return new StringInfo(stripped).LengthInTextElements;
         }
 
+        /// <summary>入っていなければメッセージ。印刷・タスクはこの文字列で止める。空の family は MS Gothic として探す。</summary>
+        public static string MissingFontMessage(LabelSpec s)
+        {
+            if(!IsBig(s)) return null;
+            string requested = RequestedFamily(s);
+            if(FindInstalledFamilyName(requested) != null) return null;
+            return "フォント「" + requested + "」がこのパソコンに入っていません。";
+        }
+
         /// <summary>
         /// 名前を1行で描く。ちょうど2文字のときは空白を除いて、左50mmと右150mmに1文字ずつ置く。
-        /// 1文字と3文字以上は、ラベル中央にまとめて描く。s は NameForPrint にだけ使う（大きさ・フォントは spec を見ない）。
+        /// 1文字と3文字以上は、ラベル中央にまとめて描く。フォント名は Family（空なら MS Gothic）。太さは文字数だけで決める。
+        /// 見つからないときはプレビュー用に MS Gothic で描く。
         /// </summary>
         public static void Draw(Graphics g, LabelSpec s, LabelData d)
         {
@@ -100,6 +112,7 @@ namespace UnifiedLabels
             if(name.Length == 0) return;
             int letters = LengthWithoutSpaces(name);
             if(letters == 0) return;
+            string face = FindInstalledFamilyName(RequestedFamily(s)) ?? FontFamily;
             if(letters == 2) {
                 string stripped = name.Replace(" ", "").Replace("　", "");
                 string first = null, second = null;
@@ -109,7 +122,7 @@ namespace UnifiedLabels
                 if(first != null && second != null) {
                     float spreadBox = Mm(WideBoxMm);
                     float centerY = Mm(LabelHeightMm / 2f);
-                    using(Font spreadFont = new Font(FontFamily, TwoOrMorePt * 100f / 72f, FontStyle.Regular, GraphicsUnit.Pixel))
+                    using(Font spreadFont = new Font(face, TwoOrMorePt * 100f / 72f, FontStyle.Regular, GraphicsUnit.Pixel))
                     using(StringFormat spread = new StringFormat(StringFormat.GenericTypographic)) {
                         spread.FormatFlags |= StringFormatFlags.NoWrap;
                         spread.FormatFlags |= StringFormatFlags.NoClip;
@@ -133,7 +146,7 @@ namespace UnifiedLabels
             FontStyle style = single ? FontStyle.Bold : FontStyle.Regular;
             float limit = Mm(WidthLimitMm);
             float box = Mm(WideBoxMm);
-            using(Font font = new Font(FontFamily, pt * 100f / 72f, style, GraphicsUnit.Pixel))
+            using(Font font = new Font(face, pt * 100f / 72f, style, GraphicsUnit.Pixel))
             using(StringFormat measure = new StringFormat(StringFormat.GenericTypographic)) {
                 measure.FormatFlags |= StringFormatFlags.NoWrap;
                 float width = g.MeasureString(name, font, new PointF(0, 0), measure).Width;
@@ -151,6 +164,48 @@ namespace UnifiedLabels
                     } finally { g.Restore(state); }
                 }
             }
+        }
+
+        /// <summary>Family の前後の空白を除く。空なら MS Gothic。</summary>
+        static string RequestedFamily(LabelSpec s)
+        {
+            string family = s == null || s.Family == null ? "" : s.Family.Trim();
+            return family.Length == 0 ? FontFamily : family;
+        }
+
+        /// <summary>
+        /// インストール済みフォントの Name と英語名（en-US）を、互換分解・空白除去・大文字小文字無視で比べる。
+        /// 見つかったら、インストールされている側の正式名（FontFamily.Name）を返す。
+        /// </summary>
+        static string FindInstalledFamilyName(string requested)
+        {
+            if(string.IsNullOrEmpty(requested)) return null;
+            using(InstalledFontCollection installed = new InstalledFontCollection()) {
+                foreach(FontFamily family in installed.Families) {
+                    if(family == null) continue;
+                    if(SameFontName(family.Name, requested)) return family.Name;
+                    string english = null;
+                    try { english = family.GetName(0x0409); }
+                    catch { english = null; }
+                    if(SameFontName(english, requested)) return family.Name;
+                }
+            }
+            return null;
+        }
+
+        static bool SameFontName(string installed, string requested)
+        {
+            if(string.IsNullOrEmpty(installed) || string.IsNullOrEmpty(requested)) return false;
+            return string.Equals(NormalizeFontName(installed), NormalizeFontName(requested), StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>FormKC でそろえ、空白（全角・半角）を除く。半角カナ「ｺﾞｼｯｸ」は「ゴシック」になる。</summary>
+        static string NormalizeFontName(string value)
+        {
+            string folded = value.Normalize(NormalizationForm.FormKC);
+            StringBuilder builder = new StringBuilder(folded.Length);
+            for(int i = 0; i < folded.Length; i++) if(!char.IsWhiteSpace(folded[i])) builder.Append(folded[i]);
+            return builder.ToString();
         }
 
         static bool PaperNameHasBothSizes(PaperSize paper)
