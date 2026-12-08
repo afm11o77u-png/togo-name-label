@@ -62,13 +62,23 @@ namespace UnifiedLabels
             try {
                 g.PageUnit=GraphicsUnit.Inch;
                 g.ScaleTransform(0.01f,0.01f);
-                bool rotate = (kind >= 0 && kind < LabelCatalog.Items.Length && LabelCatalog.Items[kind].RotatePrintOverride.HasValue)
+                bool bigName=kind>=0 && kind<LabelCatalog.Items.Length && BigNameLabel.IsBig(LabelCatalog.Items[kind]);
+                bool rotate=bigName || ((kind >= 0 && kind < LabelCatalog.Items.Length && LabelCatalog.Items[kind].RotatePrintOverride.HasValue)
                     ? LabelCatalog.Items[kind].RotatePrintOverride.Value
-                    : (kind == 1 || (kind >= 4 && !LabelCatalog.Items[kind].Small && LabelCatalog.Items[kind].Layout != "QR"));
-                if(rotate) { g.RotateTransform(-90); g.TranslateTransform(-pageBounds.Height,0); }
+                    : (kind == 1 || (kind >= 4 && !LabelCatalog.Items[kind].Small && LabelCatalog.Items[kind].Layout != "QR")));
+                if(bigName) RotateBigName(g, pageBounds, BigNameLabel.RotateDegrees);
+                else if(rotate) { g.RotateTransform(-90); g.TranslateTransform(-pageBounds.Height,0); }
                 g.TranslateTransform((float)offset.X/.254f,(float)offset.Y/.254f);
                 Draw(g,kind,d);
             } finally { g.Restore(state); }
+        }
+        /// <summary>BigName の回転。-90 のときは従来の大ネームと同じ式。90 のときは上下を逆にし、用紙の中に収まるよう縦にずらす。</summary>
+        static void RotateBigName(Graphics g, Rectangle pageBounds, float degrees)
+        {
+            if(degrees==-90f) { g.RotateTransform(-90); g.TranslateTransform(-pageBounds.Height,0); return; }
+            g.RotateTransform(degrees);
+            if(degrees==90f) g.TranslateTransform(0,-pageBounds.Width);
+            else g.TranslateTransform(-pageBounds.Height,0);
         }
         public static void Draw(Graphics g, int kind, LabelData d)
         {
@@ -285,6 +295,8 @@ namespace UnifiedLabels
         NameSourceFetchResult lastSourceResult;
         int active = -1;
         bool changing;
+        /// <summary>大名前ラベルへ自動で切り替える前のプリンター。切り替えていないときは null。起動のたびに null（保存しない）。</summary>
+        string printerBeforeAuto;
         static Label Caption(string s, int x, int y) { return new Label {Text=s,Left=x,Top=y,Width=280,Height=18}; }
         // ラベルは欄より低くし、会社名などでラベル背景が TextBox を覆って潰れて見えるのを防ぐ。
         // 入力行は PreferredHeight 後も見出しと枠が被らないよう、行間を広めに取る。
@@ -1012,11 +1024,13 @@ public MainForm(string settingsFile)
             UpdateNumberGuide();
             UpdateFontControls();
             if(companyCode) SyncCompanyCodePartsFromNumber();
+            ApplyAutoPrinter(spec);
             document.DefaultPageSettings.Landscape=LandscapeForKind(active);
             changing=false; Safe(UpdateSample); Safe(LoadPapers); UpdatePreview();
         }
         /// <summary>氏名欄の最大文字数。</summary>
         internal static int PersonInputMaxLength(LabelSpec spec) {
+            if(BigNameLabel.IsBig(spec)) return BigNameLabel.PersonMaxLength;
             if(spec.PersonMaxLengthOverride>0) return spec.PersonMaxLengthOverride;
             return spec.ManualLabelColor || spec.Reading=="ローマ字" || spec.Reading=="半角カタカナ"?100:spec.Layout=="FreeText"?40:20;
         }
@@ -1101,7 +1115,7 @@ public MainForm(string settingsFile)
             guide.Text="使用するラベル：白　｜　サイズ："+(active==0?"小（幅50mm・カット長24mm）":"大（幅50mm・カット長80mm）")+(active<2?"\r\nQRコード：Y＋数字"+count+"桁（例："+(count==5?"Y12345":"Y1234")+"／合計"+(count+1)+"文字）":"");
             // 青帯: 形式を選んだら常に詳細な貼り付け先を出す
             smallPlacement.Visible=true;
-            smallPlacement.Text="貼り付け先："+spec.Placement;
+            smallPlacement.Text=BigNameLabel.IsBig(spec) && string.IsNullOrEmpty(spec.Placement)?"大名前ラベル（BarTender 200 × 100mm）":"貼り付け先："+spec.Placement;
             smallPlacement.Font=placementBold;
             smallPlacement.BackColor=bandBlue;
             // 注記／要確認のみ表示（緑帯 GarmentSummary は別途維持）。
@@ -1110,8 +1124,12 @@ public MainForm(string settingsFile)
             largePlacement.Font=Font;
             largePlacement.BackColor=BackColor;
             if(active>=4) {
-                string color=LabelCatalog.ColorName(active,Current());
-                guide.Text=(color!=""?"使用するラベル："+color+"　｜　":"")+"サイズ："+(spec.UnknownSize?"未指定":spec.Small?"小（幅50mm・カット長24mm）":"大（幅50mm・カット長80mm）")+"\r\n"+(spec.Family=="MS PGothic"?"Pゴシック":spec.Family=="MS PMincho"?(spec.HeaderFamily!=""?"上段："+spec.HeaderFamily+"／下段P明朝":"P明朝"):"HG丸ゴシック")+(spec.StrictFont?"／氏名は20pt固定（収まらない場合は印刷できません）":"／文字の大きさは印字範囲に合わせて自動調整")+"／各欄右のptで変更可";
+                if(BigNameLabel.IsBig(spec)) {
+                    guide.Text="サイズ：200 × 100mm（用紙 100 × 200mm・縦）　｜　プリンター："+BigNameLabel.PrinterName;
+                } else {
+                    string color=LabelCatalog.ColorName(active,Current());
+                    guide.Text=(color!=""?"使用するラベル："+color+"　｜　":"")+"サイズ："+(spec.UnknownSize?"未指定":spec.Small?"小（幅50mm・カット長24mm）":"大（幅50mm・カット長80mm）")+"\r\n"+(spec.Family=="MS PGothic"?"Pゴシック":spec.Family=="MS PMincho"?(spec.HeaderFamily!=""?"上段："+spec.HeaderFamily+"／下段P明朝":"P明朝"):"HG丸ゴシック")+(spec.StrictFont?"／氏名は20pt固定（収まらない場合は印刷できません）":"／文字の大きさは印字範囲に合わせて自動調整")+"／各欄右のptで変更可";
+                }
             }
             UpdateGarmentSummary();
             ResizePlacementGuides();
@@ -1284,13 +1302,14 @@ public MainForm(string settingsFile)
             if(spec.Layout=="SizeNumber") { example.ColorDepartment=colorDepartment.Text==""?"M":colorDepartment.Text; example.Header=header.Text==""?"10L":header.Text; example.Number="60"; }
             // 形式ごとの完成見本だけ差し替える（他形式の山田 太郎等はそのまま）
             if(!string.IsNullOrEmpty(spec.SamplePerson)) example.Person=spec.SamplePerson;
+            if(BigNameLabel.IsBig(spec)) example.Person="山田";
             Size size=LabelCatalog.Millimetres(active);
             Bitmap bitmap=new Bitmap(size.Width*6,size.Height*6);
             try { using(Graphics g=Graphics.FromImage(bitmap)) { g.Clear(LabelCatalog.Swatch(colorName)); g.ScaleTransform(6*0.254f,6*0.254f); LabelRenderer.Draw(g,active,example); } }
             catch { bitmap.Dispose(); throw; }
             sample.BackColor=LabelCatalog.Swatch(colorName);
             // 見本枠は色帯（LegendTop）より上に固定し、押し下げで食い込ませない
-            sample.SetBounds(PreviewX,SampleTop,LabelCatalog.Items[active].Small?160:150,SampleHeight);
+            sample.SetBounds(PreviewX,SampleTop,LabelCatalog.Items[active].Small||BigNameLabel.IsBig(LabelCatalog.Items[active])?160:150,SampleHeight);
             Image old=sample.Image; sample.Image=bitmap; if(old!=null) old.Dispose();
         }
         void UpdatePreview() {
@@ -1308,8 +1327,10 @@ public MainForm(string settingsFile)
                     Size mm=LabelCatalog.Millimetres(active); float mmWidth=mm.Width, mmHeight=mm.Height;
                     float scale=Math.Min(550f/mmWidth,275f/mmHeight), width=mmWidth*scale, height=mmHeight*scale;
                     float left=(580-width)/2, top=30+(275-height)/2;
+                    string previewCaption=LabelCatalog.Items[active].UnknownSize?"サイズ未指定（仕様確認中）":LabelCatalog.Items[active].Small?"小：50 × 24 mm":"大：80 × 50 mm（用紙幅50・カット長80 mm）";
+                    if(BigNameLabel.IsBig(LabelCatalog.Items[active])) previewCaption="大名前ラベル：200 × 100 mm（"+BigNameLabel.PrinterName+"・用紙 100 × 200 mm）";
                     using(Font caption=new Font("Yu Gothic UI",10,FontStyle.Bold,GraphicsUnit.Pixel))
-                        g.DrawString(LabelCatalog.Items[active].UnknownSize?"サイズ未指定（仕様確認中）":LabelCatalog.Items[active].Small?"小：50 × 24 mm":"大：80 × 50 mm（用紙幅50・カット長80 mm）",caption,Brushes.Black,12,8);
+                        g.DrawString(previewCaption,caption,Brushes.Black,12,8);
                     string colorName=LabelCatalog.ColorName(active,Current());
                     if(colorName!="") {
                         using(Brush colorBrush=new SolidBrush(LabelCatalog.Swatch(colorName))) g.FillRectangle(colorBrush,430,4,138,22);
@@ -1362,19 +1383,51 @@ public MainForm(string settingsFile)
         static PaperSize ChoosePaper(System.Collections.IEnumerable available,int kind)
         {
             if(kind<0 || kind>=LabelCatalog.Items.Length) return null;
+            if(BigNameLabel.IsBig(LabelCatalog.Items[kind])) return BigNameLabel.ChoosePaper(available);
             return PrintDocumentBatchJobSender.ChoosePaper(available,LabelCatalog.Items[kind].Small);
         }
         static bool LandscapeForKind(int kind)
         {
             if(kind<0 || kind>=LabelCatalog.Items.Length) return false;
+            if(BigNameLabel.IsBig(LabelCatalog.Items[kind])) return false;
             return kind==2 || kind==3 || LabelCatalog.Items[kind].Layout=="QR";
         }
         string PaperError()
         {
             if(!document.PrinterSettings.IsValid) return "プリンターを選択してください。";
             if(papers.SelectedItem==null) return "用紙を選択してください。";
+            if(active>=0 && active<LabelCatalog.Items.Length && BigNameLabel.IsBig(LabelCatalog.Items[active]) && !BigNameLabel.IsPaperOk(papers.SelectedItem as PaperSize))
+                return "用紙が 100 × 200mm ではありません。プリンター「"+BigNameLabel.PrinterName+"」の用紙に 100 × 200mm（縦）を登録してください。";
             return null;
-        }        bool Check()
+        }
+        /// <summary>BigName のときだけ TSC TTP-247 へ切り替え、ほかの形式に戻るときは元のプリンターへ戻す。changing 中に呼ぶ（SelectPrinter は呼ばない）。</summary>
+        void ApplyAutoPrinter(LabelSpec spec)
+        {
+            if(BigNameLabel.IsBig(spec)) {
+                string target=BigNameLabel.FindPrinter();
+                if(target==null) {
+                    MessageBox.Show(this,"プリンター「"+BigNameLabel.PrinterName+"」が見つかりません。\r\nこのパソコンにプリンタードライバーを入れて、用紙「100 × 200mm（縦）」を登録してください。\r\nプリンターはそのままにしています。この状態では印刷できません。","プリンターの確認",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+                    return;
+                }
+                if(!string.Equals(document.PrinterSettings.PrinterName, target, StringComparison.OrdinalIgnoreCase)) {
+                    if(printerBeforeAuto==null) printerBeforeAuto=document.PrinterSettings.PrinterName;
+                    document.PrinterSettings.PrinterName=target;
+                    document.DefaultPageSettings=document.PrinterSettings.DefaultPageSettings;
+                    printers.SelectedItem=target;
+                }
+                return;
+            }
+            if(printerBeforeAuto==null) return;
+            string back=printerBeforeAuto;
+            printerBeforeAuto=null;
+            foreach(string name in PrinterSettings.InstalledPrinters) if(name==back) {
+                document.PrinterSettings.PrinterName=back;
+                document.DefaultPageSettings=document.PrinterSettings.DefaultPageSettings;
+                printers.SelectedItem=back;
+                break;
+            }
+        }
+        bool Check()
         {
             string error=LabelRenderer.Validate(active,Current());
             if(error==null) error=PaperError();

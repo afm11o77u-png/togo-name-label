@@ -1,0 +1,120 @@
+﻿using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Printing;
+using System.Globalization;
+using System.Text;
+
+namespace UnifiedLabels
+{
+    /// <summary>
+    /// 大きな名前だけのラベル（デザイン 200×100mm 横、用紙 100×200mm 縦、TSC TTP-247）。
+    /// layout が BigName のときだけ使う。文字の大きさ・フォント・用紙・プリンター・向きはここで固定し、spec の値は読まない。
+    /// </summary>
+    public static class BigNameLabel
+    {
+        public const string LayoutName = "BigName";
+        public const string PrinterName = "TSC TTP-247";
+        /// <summary>デザインの大きさ（横長）。</summary>
+        public const float LabelWidthMm = 200f, LabelHeightMm = 100f;
+        /// <summary>ドライバーの用紙（縦）。</summary>
+        public const float PaperWidthMm = 100f, PaperHeightMm = 200f;
+        /// <summary>画面の「MS ゴシック」。固定幅。MS PGothic ではない。</summary>
+        public const string FontFamily = "MS Gothic";
+        public const int PersonMaxLength = 10;
+        /// <summary>印刷時の回し方。既存の大ネームと同じ向き。実機で逆さなら、この値だけ 90f に変える。</summary>
+        public const float RotateDegrees = -90f;
+
+        const int PaperWidthHundredths = 394, PaperHeightHundredths = 787, PaperTolerance = 4;
+        const float WidthLimitMm = 198.1f;
+        const float WideBoxMm = 2000f;
+        const float TwoOrMorePt = 225.5f, SinglePt = 264f;
+
+        public static bool IsBig(LabelSpec s) { return s != null && s.Layout == LayoutName; }
+
+        /// <summary>完全一致（大文字小文字は区別しない）を先に、なければ名前に TTP-247 を含む最初の1つ。</summary>
+        public static string FindPrinter()
+        {
+            string partial = null;
+            foreach(string name in PrinterSettings.InstalledPrinters) {
+                if(string.Equals(name, PrinterName, StringComparison.OrdinalIgnoreCase)) return name;
+                if(partial == null && name.IndexOf("TTP-247", StringComparison.OrdinalIgnoreCase) >= 0) partial = name;
+            }
+            return partial;
+        }
+
+        /// <summary>394×787（1/100インチ、各 ±4）に近い用紙。なければ用紙名に 100 と 200 の両方があるもの。</summary>
+        public static PaperSize ChoosePaper(System.Collections.IEnumerable available)
+        {
+            if(available == null) return null;
+            PaperSize named = null;
+            foreach(object item in available) {
+                PaperSize paper = item as PaperSize;
+                if(paper == null) continue;
+                if(IsPaperOk(paper)) return paper;
+                if(named == null && PaperNameHasBothSizes(paper)) named = paper;
+            }
+            return named;
+        }
+
+        /// <summary>寸法が 100×200mm（縦）に近いか。用紙名は見ない。</summary>
+        public static bool IsPaperOk(PaperSize paper)
+        {
+            if(paper == null) return false;
+            return Math.Abs(paper.Width - PaperWidthHundredths) <= PaperTolerance
+                && Math.Abs(paper.Height - PaperHeightHundredths) <= PaperTolerance;
+        }
+
+        /// <summary>空白（半角・全角）を除いた文字数。サロゲートペアは1文字。</summary>
+        public static int LengthWithoutSpaces(string value)
+        {
+            if(string.IsNullOrEmpty(value)) return 0;
+            string stripped = value.Replace(" ", "").Replace("　", "");
+            return new StringInfo(stripped).LengthInTextElements;
+        }
+
+        /// <summary>
+        /// 名前を1行、横も縦も中央に描く。s は NameForPrint にだけ使う（大きさ・フォントは spec を見ない）。
+        /// </summary>
+        public static void Draw(Graphics g, LabelSpec s, LabelData d)
+        {
+            if(g == null || d == null) return;
+            string source = d.Person ?? "";
+            string name = (s == null ? source.Replace('　', ' ') : LabelCatalog.NameForPrint(s, source)).Trim();
+            if(name.Length == 0) return;
+            int letters = LengthWithoutSpaces(name);
+            if(letters == 0) return;
+            bool single = letters == 1;
+            float pt = single ? SinglePt : TwoOrMorePt;
+            FontStyle style = single ? FontStyle.Bold : FontStyle.Regular;
+            float limit = Mm(WidthLimitMm);
+            float box = Mm(WideBoxMm);
+            using(Font font = new Font(FontFamily, pt * 100f / 72f, style, GraphicsUnit.Pixel))
+            using(StringFormat measure = new StringFormat(StringFormat.GenericTypographic)) {
+                measure.FormatFlags |= StringFormatFlags.NoWrap;
+                float width = g.MeasureString(name, font, new PointF(0, 0), measure).Width;
+                float sx = width > limit ? limit / width : 1f;
+                using(StringFormat format = new StringFormat(StringFormat.GenericTypographic)) {
+                    format.FormatFlags |= StringFormatFlags.NoWrap;
+                    format.FormatFlags |= StringFormatFlags.NoClip;
+                    format.Alignment = StringAlignment.Center;
+                    format.LineAlignment = StringAlignment.Center;
+                    GraphicsState state = g.Save();
+                    try {
+                        g.TranslateTransform(Mm(LabelWidthMm / 2f), Mm(LabelHeightMm / 2f));
+                        g.ScaleTransform(sx, 1f);
+                        g.DrawString(name, font, Brushes.Black, new RectangleF(-box / 2f, -box / 2f, box, box), format);
+                    } finally { g.Restore(state); }
+                }
+            }
+        }
+
+        static bool PaperNameHasBothSizes(PaperSize paper)
+        {
+            string name = (paper.PaperName ?? "").Normalize(NormalizationForm.FormKC);
+            return name.Contains("100") && name.Contains("200");
+        }
+
+        static float Mm(float millimetres) { return millimetres / 0.254f; }
+    }
+}

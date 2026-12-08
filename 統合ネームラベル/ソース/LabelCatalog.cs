@@ -81,7 +81,7 @@ namespace UnifiedLabels
                     || Layout=="StarRoman" || Layout=="InitialName" || Layout=="InitialMixed";
             }
         }
-        public bool UsesPersonFont { get { return NeedsName; } }
+        public bool UsesPersonFont { get { return NeedsName && Layout!=BigNameLabel.LayoutName; } }
         /// <summary>番号が独立した文字ランとして描画される形式（氏名行へ結合する Prefix/Cohort は除く）。</summary>
         public bool UsesNumberFont {
             get {
@@ -366,7 +366,10 @@ namespace UnifiedLabels
             int paren=s.IndexOf('（');
             return paren>0?s.Substring(0,paren):format;
         }
-        public static Size Millimetres(int kind) { return Items[kind].Small?new Size(50,24):new Size(80,50); }
+        public static Size Millimetres(int kind) {
+            if(BigNameLabel.IsBig(Items[kind])) return new Size(200,100);
+            return Items[kind].Small?new Size(50,24):new Size(80,50);
+        }
         /// <summary>CompanyCodeName の番号1欄あたりの最大桁。1～2桁が原則で、少し余裕を持たせる。</summary>
         public const int CompanyCodePartMaxLength=4;
         /// <summary>3欄をハイフン結合したときの最大文字数（4-4-4）。</summary>
@@ -442,6 +445,8 @@ namespace UnifiedLabels
                 if(s.KatakanaOnly && !String.IsNullOrWhiteSpace(d.Person) && !IsKatakanaText(d.Person))
                     return "カタカナで入力してください（漢字では印字しません）。";
             }
+            if(BigNameLabel.IsBig(s) && BigNameLabel.LengthWithoutSpaces(d.Person)>BigNameLabel.PersonMaxLength)
+                return "名前は10文字までです。";
             if(s.Layout=="DeptOnly" && String.IsNullOrWhiteSpace(d.Header))return "印字する部署名を入力してください。";
             if(s.Layout=="DeptFurigana" && String.IsNullOrWhiteSpace(d.Role))return "苗字のふりがなをひらがなで入力してください。";
             if(s.Layout=="DeptFurigana" && s.Departments==null && String.IsNullOrWhiteSpace(d.Header))return "部署名を入力してください。";
@@ -683,6 +688,7 @@ namespace UnifiedLabels
         {
             LabelSpec s=Items[kind]; Size mm=Millimetres(kind); string name=NameForPrint(s,d.Person);
             if(s.Pending!="") { Line(g,"仕様確認中",P,Mm(1,1,mm.Width-2,mm.Height-2),16); return; }
+            if(BigNameLabel.IsBig(s)) { BigNameLabel.Draw(g, s, d); return; }
             if(s.Layout=="Blank") return;
             // Layout=QR → kind=3 描画（同経路：数字X維持・QR横中央＝数字横中央）。部署・役職・氏名は kind=3 既存のまま。
             if(s.Layout=="QR") { LabelRenderer.Draw(g,3,d); return; }

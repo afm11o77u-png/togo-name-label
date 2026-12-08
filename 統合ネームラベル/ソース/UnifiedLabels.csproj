@@ -57,6 +57,7 @@
     <Compile Include="BarcodeRenderer.cs" />
     <Compile Include="UserFeatures.cs" />
     <Compile Include="LabelCatalog.cs" />
+    <Compile Include="BigNameLabel.cs" />
     <Compile Include="GenericLabel.cs" />
     <Compile Include="BatchTasks.cs" />
     <Compile Include="BatchTaskForm.cs" />
