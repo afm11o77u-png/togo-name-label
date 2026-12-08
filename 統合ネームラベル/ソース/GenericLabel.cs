@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Printing;
@@ -263,6 +264,7 @@ namespace UnifiedLabels
         readonly GenericLabelData draft = new GenericLabelData();
         PrintOffset temporaryOffset;
         bool changing;
+        bool printing;
 
         public GenericLabelForm(UserSettings settings)
         {
@@ -270,7 +272,7 @@ namespace UnifiedLabels
             Text = "汎用ラベル";
             Font = new Font("Yu Gothic UI", 10);
             AutoScaleMode = AutoScaleMode.Dpi;
-            ClientSize = new Size(980, 720);
+            ClientSize = new Size(1125, 720);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
@@ -391,12 +393,13 @@ namespace UnifiedLabels
 
             Button page = new Button { Text = "用紙・方向設定", Left = 20, Top = 650, Width = 150, Height = 36 };
             Button proof = new Button { Text = "印刷プレビュー", Left = 185, Top = 650, Width = 150, Height = 36 };
-            Button adjust = new Button { Text = "印字位置調整", Left = 350, Top = 650, Width = 150, Height = 36 };
-            Button print = new Button { Text = "印刷", Left = 720, Top = 645, Width = 150, Height = 42 };
-            Button close = new Button { Text = "閉じる", Left = 880, Top = 650, Width = 80, Height = 36, DialogResult = DialogResult.Cancel };
-            Controls.AddRange(new Control[] { page, proof, adjust, print, close });
+            Button printerSetup = new Button { Text = "プリンター設定", Left = 350, Top = 650, Width = 130, Height = 36 };
+            Button adjust = new Button { Text = "印字位置調整", Left = 495, Top = 650, Width = 150, Height = 36 };
+            Button print = new Button { Text = "印刷", Left = 865, Top = 645, Width = 150, Height = 42 };
+            Button close = new Button { Text = "閉じる", Left = 1025, Top = 650, Width = 80, Height = 36, DialogResult = DialogResult.Cancel };
+            Controls.AddRange(new Control[] { page, proof, printerSetup, adjust, print, close });
             CancelButton = close;
-            offsetSummary.SetBounds(510, 650, 190, 40);
+            offsetSummary.SetBounds(655, 650, 190, 40);
             Controls.Add(offsetSummary);
             status.SetBounds(380, 355, 560, 150);
             Controls.Add(status);
@@ -450,19 +453,22 @@ namespace UnifiedLabels
             };
             page.Click += delegate { Safe(delegate { using (PageSetupDialog dlg = new PageSetupDialog { Document = document, EnableMetric = true }) { dlg.ShowDialog(this); SyncPrinter(); } }); };
             proof.Click += delegate { if (Check()) Safe(delegate { using (PrintPreviewDialog dlg = new PrintPreviewDialog { Document = document, Width = 1050, Height = 760 }) dlg.ShowDialog(this); }); };
+            printerSetup.Click += delegate { Safe(delegate { OpenPrinterDriverSettings(printerSetup); }); };
             print.Click += delegate
             {
                 if (!Check()) return;
                 Safe(delegate
                 {
+                    printing = true;
                     print.Enabled = false;
+                    printerSetup.Enabled = false;
                     try
                     {
                         document.PrinterSettings.Copies = (short)copies.Value;
                         document.Print();
                         status.Text = "印刷データをプリンターへ送信しました。";
                     }
-                    finally { print.Enabled = true; }
+                    finally { print.Enabled = true; printerSetup.Enabled = true; printing = false; }
                 });
             };
             adjust.Click += delegate { Safe(OpenOffset); };
@@ -651,6 +657,47 @@ namespace UnifiedLabels
                 delegate(PrintOffset p) { preferences.Set(key, p); }))
                 dlg.ShowDialog(this);
             UpdatePreview();
+        }
+
+        void OpenPrinterDriverSettings(Button button)
+        {
+            if (printing) return;
+            string name = document.PrinterSettings.PrinterName ?? "";
+            if (name.Trim().Length == 0 || !document.PrinterSettings.IsValid) {
+                MessageBox.Show(this, "プリンター「" + name + "」の印刷設定を開けません。\r\nプリンターを選んでから、もう一度押してください。", "プリンター設定", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            button.Enabled = false;
+            button.Update();
+            try {
+                try {
+                    ProcessStartInfo start = new ProcessStartInfo();
+                    start.FileName = "rundll32.exe";
+                    start.Arguments = "printui.dll,PrintUIEntry /e /n \"" + name.Replace("\"", "") + "\"";
+                    start.UseShellExecute = false;
+                    start.CreateNoWindow = true;
+                    using (Process proc = Process.Start(start)) {
+                        if (proc == null) throw new InvalidOperationException("印刷設定を起動できませんでした。");
+                        proc.WaitForExit();
+                    }
+                } catch (Exception ex) {
+                    MessageBox.Show(this, "プリンター「" + name + "」の印刷設定を開けませんでした。\r\n" + ex.Message, "プリンター設定", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                PaperSize keep = document.DefaultPageSettings.PaperSize;
+                document.PrinterSettings.PrinterName = name;
+                document.DefaultPageSettings = document.PrinterSettings.DefaultPageSettings;
+                if (keep != null) {
+                    foreach (PaperSize paper in document.PrinterSettings.PaperSizes)
+                        if (paper.PaperName == keep.PaperName && paper.Width == keep.Width && paper.Height == keep.Height) {
+                            document.DefaultPageSettings.PaperSize = paper;
+                            break;
+                        }
+                }
+                SyncPrinter();
+            } finally {
+                button.Enabled = !printing;
+            }
         }
 
         void SelectPrinter()

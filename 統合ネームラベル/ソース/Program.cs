@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Printing;
@@ -276,7 +277,7 @@ namespace UnifiedLabels
         int garmentSummarySlot;
         readonly NumericUpDown copies = new NumericUpDown();
         // 固定レイアウト（リサイズ／均一スケールなし）。高さ優先で余白を確保し、右上ボタンとプレビューの重なりを避ける。
-        const int FormClientWidth = 960, FormClientHeight = 760;
+        const int FormClientWidth = 1102, FormClientHeight = 760;
         const int FieldWidth = 220, FontBoxLeft = 238, FontBoxWidth = 48, FontUnitLeft = 288;
         const int LeftX = 16, PreviewX = 340, PreviewWidth = 450;
         const int GenericLeft = 800, GenericWidth = 144;
@@ -444,12 +445,13 @@ public MainForm(string settingsFile)
             clientColor.SetBounds(LeftX+170,LegendTop,200,FieldHeight); Controls.Add(clientColor);
             Button page = new Button {Text="用紙・方向設定"}, proof = new Button {Text="印刷プレビュー"}, print = new Button {Text="印刷"};
             Button addTask = new Button {Text="タスクに追加"}, openTasks = new Button {Text="タスク一覧"};
-            // 右下：印刷。その左隣：タスクに追加（余白10・右端940は従来どおり）。AnchorはTop|Leftのまま（footerのTop押し下げと両立）。
-            Field(page,LeftX,ButtonTop,150); Field(proof,172,ButtonTop,130);
-            Field(addTask,680,ButtonTop,150); addTask.Height=36;
-            Field(print,840,ButtonTop,100); print.Height=36;
-            Button adjust=new Button {Text="印字位置調整"};Field(adjust,310,ButtonTop,130);offsetSummary.SetBounds(450,ButtonTop,120,36);Controls.Add(offsetSummary);adjust.Click+=delegate {Safe(OpenOffset);};
-            Field(openTasks,580,ButtonTop,90);
+            Button printerSetup = new Button {Text="プリンター設定"};
+            // 印刷プレビューの右隣にプリンター設定。重なる印字位置調整以降は142px右へ（右端の余白20は従来どおり）。
+            Field(page,LeftX,ButtonTop,150); Field(proof,172,ButtonTop,130); Field(printerSetup,312,ButtonTop,130);
+            Field(addTask,822,ButtonTop,150); addTask.Height=36;
+            Field(print,982,ButtonTop,100); print.Height=36;
+            Button adjust=new Button {Text="印字位置調整"};Field(adjust,452,ButtonTop,130);offsetSummary.SetBounds(592,ButtonTop,120,36);Controls.Add(offsetSummary);adjust.Click+=delegate {Safe(OpenOffset);};
+            Field(openTasks,722,ButtonTop,90);
             status.SetBounds(LeftX,StatusTop,FormClientWidth-24,36); Controls.Add(status);
             // 色帯自体は押し下げ対象外（LegendTop に固定し、プリンター以降だけ動かす）
             foreach(Control control in Controls) {
@@ -597,7 +599,8 @@ public MainForm(string settingsFile)
             papers.SelectedIndexChanged += delegate { if(!changing && papers.SelectedItem != null) { document.DefaultPageSettings.PaperSize=(PaperSize)papers.SelectedItem; UpdatePreview(); } };
             page.Click += delegate { Safe(delegate { using(PageSetupDialog dlg = new PageSetupDialog {Document=document,EnableMetric=true}) { dlg.ShowDialog(this); SyncPrinter(); } }); };
             proof.Click += delegate { if(Check()) Safe(delegate { using(PrintPreviewDialog dlg = new PrintPreviewDialog {Document=document,Width=1050,Height=760}) dlg.ShowDialog(this); }); };
-            print.Click += delegate { if(Check()) Safe(delegate { isPrinting=true; print.Enabled=false; try { document.PrinterSettings.Copies=(short)copies.Value; document.Print(); status.Text="印刷データをプリンターへ送信しました。"; } finally { print.Enabled=true; isPrinting=false; } }); };
+            printerSetup.Click += delegate { Safe(delegate { OpenPrinterDriverSettings(printerSetup); }); };
+            print.Click += delegate { if(Check()) Safe(delegate { isPrinting=true; print.Enabled=false; printerSetup.Enabled=false; try { document.PrinterSettings.Copies=(short)copies.Value; document.Print(); status.Text="印刷データをプリンターへ送信しました。"; } finally { print.Enabled=true; printerSetup.Enabled=true; isPrinting=false; } }); };
             addTask.Click += delegate { Safe(AddCurrentToBatchTasks); };
             openTasks.Click += delegate { Safe(OpenBatchTasks); };
             document.PrintPage += PrintPage;
@@ -1355,6 +1358,47 @@ public MainForm(string settingsFile)
             string key=OffsetKey; using(OffsetDialog dlg=new OffsetDialog(document.PrinterSettings.PrinterName+"\r\n"+customers.Text+" ／ "+formats.Text+" ／ "+LabelCatalog.Items[active].Placement,preferences.Get(key),CreatePreview,delegate(PrintOffset p) {
                 if(!Check()) return; short oldCopies=document.PrinterSettings.Copies; try {temporaryOffset=p;document.PrinterSettings.Copies=1;document.Print();} finally {temporaryOffset=null;document.PrinterSettings.Copies=oldCopies;}
             },delegate(PrintOffset p) {preferences.Set(key,p);})) dlg.ShowDialog(this); UpdatePreview();
+        }
+        /// <summary>今選んでいるプリンターの Windows「印刷設定」を開く。閉じたら同じプリンターを読み直し、選んでいた用紙は残す。</summary>
+        void OpenPrinterDriverSettings(Button button)
+        {
+            if(isPrinting) return;
+            string name=document.PrinterSettings.PrinterName??"";
+            if(name.Trim().Length==0 || !document.PrinterSettings.IsValid) {
+                MessageBox.Show(this,"プリンター「"+name+"」の印刷設定を開けません。\r\nプリンターを選んでから、もう一度押してください。","プリンター設定",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+                return;
+            }
+            button.Enabled=false;
+            button.Update();
+            try {
+                try {
+                    ProcessStartInfo start=new ProcessStartInfo();
+                    start.FileName="rundll32.exe";
+                    start.Arguments="printui.dll,PrintUIEntry /e /n \""+name.Replace("\"","")+"\"";
+                    start.UseShellExecute=false;
+                    start.CreateNoWindow=true;
+                    using(Process proc=Process.Start(start)) {
+                        if(proc==null) throw new InvalidOperationException("印刷設定を起動できませんでした。");
+                        proc.WaitForExit();
+                    }
+                } catch(Exception ex) {
+                    MessageBox.Show(this,"プリンター「"+name+"」の印刷設定を開けませんでした。\r\n"+ex.Message,"プリンター設定",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+                    return;
+                }
+                PaperSize keep=document.DefaultPageSettings.PaperSize;
+                document.PrinterSettings.PrinterName=name;
+                document.DefaultPageSettings=document.PrinterSettings.DefaultPageSettings;
+                if(keep!=null) {
+                    foreach(PaperSize paper in document.PrinterSettings.PaperSizes)
+                        if(paper.PaperName==keep.PaperName && paper.Width==keep.Width && paper.Height==keep.Height) {
+                            document.DefaultPageSettings.PaperSize=paper;
+                            break;
+                        }
+                }
+                SyncPrinter();
+            } finally {
+                button.Enabled=!isPrinting;
+            }
         }
         void SelectPrinter()
         {
