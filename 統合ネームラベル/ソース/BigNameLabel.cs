@@ -89,7 +89,8 @@ namespace UnifiedLabels
         }
 
         /// <summary>
-        /// 名前を1行、横も縦も中央に描く。s は NameForPrint にだけ使う（大きさ・フォントは spec を見ない）。
+        /// 名前を1行で描く。ちょうど2文字のときは空白を除いて、左50mmと右150mmに1文字ずつ置く。
+        /// 1文字と3文字以上は、ラベル中央にまとめて描く。s は NameForPrint にだけ使う（大きさ・フォントは spec を見ない）。
         /// </summary>
         public static void Draw(Graphics g, LabelSpec s, LabelData d)
         {
@@ -99,6 +100,34 @@ namespace UnifiedLabels
             if(name.Length == 0) return;
             int letters = LengthWithoutSpaces(name);
             if(letters == 0) return;
+            if(letters == 2) {
+                string stripped = name.Replace(" ", "").Replace("　", "");
+                string first = null, second = null;
+                System.Globalization.TextElementEnumerator elements = StringInfo.GetTextElementEnumerator(stripped);
+                if(elements.MoveNext()) first = elements.GetTextElement();
+                if(elements.MoveNext()) second = elements.GetTextElement();
+                if(first != null && second != null) {
+                    float spreadBox = Mm(WideBoxMm);
+                    float centerY = Mm(LabelHeightMm / 2f);
+                    using(Font spreadFont = new Font(FontFamily, TwoOrMorePt * 100f / 72f, FontStyle.Regular, GraphicsUnit.Pixel))
+                    using(StringFormat spread = new StringFormat(StringFormat.GenericTypographic)) {
+                        spread.FormatFlags |= StringFormatFlags.NoWrap;
+                        spread.FormatFlags |= StringFormatFlags.NoClip;
+                        spread.Alignment = StringAlignment.Center;
+                        spread.LineAlignment = StringAlignment.Center;
+                        float[] centersX = { Mm(50f), Mm(150f) };
+                        string[] glyphs = { first, second };
+                        for(int i = 0; i < 2; i++) {
+                            GraphicsState spreadState = g.Save();
+                            try {
+                                g.TranslateTransform(centersX[i], centerY);
+                                g.DrawString(glyphs[i], spreadFont, Brushes.Black, new RectangleF(-spreadBox / 2f, -spreadBox / 2f, spreadBox, spreadBox), spread);
+                            } finally { g.Restore(spreadState); }
+                        }
+                    }
+                    return;
+                }
+            }
             bool single = letters == 1;
             float pt = single ? SinglePt : TwoOrMorePt;
             FontStyle style = single ? FontStyle.Bold : FontStyle.Regular;
