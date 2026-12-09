@@ -7,20 +7,22 @@ using System.Windows.Forms;
 namespace UnifiedLabels
 {
     /// <summary>
-    /// 部署・氏名2段の1人ぶん。1行に段・部署名・役職・氏名・枚数・削除を並べる。
+    /// 部署・氏名2段の1人ぶん。1人ぶんを2行で入力する。
     /// 値は ComboBox.Text / TextBox.Text から直接読む。
     /// </summary>
     public sealed class DeptNamePairPersonPanel : Panel
     {
         public const int PanelWidth = 436;
-        public const int PanelHeight = 44;
+        public const int PanelHeight = 84;
 
         const int CaptionY = 2;
         const int FieldY = 16;
+        const int Caption2Y = 44;
+        const int Field2Y = 58;
         const int FieldHeight = 24;
         const int DeptX = 74;
-        const int DeptWidth = 112;
-        const int DeptWide = 272;
+        const int DeptWidth = 200;
+        const int DeptWide = 360;
 
         readonly Font captionFont = new Font("Yu Gothic UI", 8f, FontStyle.Regular, GraphicsUnit.Point);
         readonly Font fieldFont = new Font("Yu Gothic UI", 9f, FontStyle.Regular, GraphicsUnit.Point);
@@ -56,16 +58,16 @@ namespace UnifiedLabels
 
             tierCaption = AddCaption("段", 20, 50, CaptionY);
             deptCaption = AddCaption("部署名", DeptX, DeptWidth, CaptionY);
-            titleCaption = AddCaption("役職（任意）", 190, 72, CaptionY);
-            nameCaption = AddCaption("氏名", 266, 80, CaptionY);
-            copiesCaption = AddCaption("枚数", 350, 48, CaptionY);
+            titleCaption = AddCaption("役職（任意）", 278, 156, CaptionY);
+            nameCaption = AddCaption("氏名", DeptX, 260, Caption2Y);
+            copiesCaption = AddCaption("枚数", 340, 48, Caption2Y);
 
-            SetupTier(tierCombo, 20, 50);
-            SetupChoice(departmentCombo, DeptX, DeptWidth);
-            SetupChoice(titleCombo, 190, 72);
+            SetupTier(tierCombo, 20, 50, FieldY);
+            SetupChoice(departmentCombo, DeptX, DeptWidth, FieldY);
+            SetupChoice(titleCombo, 278, 156, FieldY);
             nameBox.Font = fieldFont;
             nameBox.MaxLength = 40;
-            nameBox.SetBounds(266, FieldY, 80, FieldHeight);
+            nameBox.SetBounds(DeptX, Field2Y, 260, FieldHeight);
             nameBox.TabIndex = 3;
             nameBox.TextChanged += delegate { RaiseChanged(); };
             Controls.Add(nameBox);
@@ -76,14 +78,14 @@ namespace UnifiedLabels
             copiesUpDown.Value = 3;
             copiesUpDown.ImeMode = ImeMode.Disable;
             copiesUpDown.TextAlign = HorizontalAlignment.Right;
-            copiesUpDown.SetBounds(350, FieldY, 48, FieldHeight);
+            copiesUpDown.SetBounds(340, Field2Y, 48, FieldHeight);
             copiesUpDown.TabIndex = 4;
             copiesUpDown.ValueChanged += delegate { RaiseChanged(); };
             Controls.Add(copiesUpDown);
 
             deleteButton.Font = captionFont;
             deleteButton.Text = "削除";
-            deleteButton.SetBounds(402, FieldY, 32, FieldHeight);
+            deleteButton.SetBounds(394, Field2Y, 40, FieldHeight);
             deleteButton.TabIndex = 5;
             deleteButton.Click += delegate {
                 EventHandler handler = DeleteClicked;
@@ -185,13 +187,13 @@ namespace UnifiedLabels
             return label;
         }
 
-        void SetupTier(ComboBox box, int x, int width)
+        void SetupTier(ComboBox box, int x, int width, int y)
         {
             box.Font = fieldFont;
             box.DropDownStyle = ComboBoxStyle.DropDownList;
             box.Items.AddRange(new object[] { "2段", "1段" });
             box.SelectedIndex = 0;
-            box.SetBounds(x, FieldY, width, FieldHeight);
+            box.SetBounds(x, y, width, FieldHeight);
             box.TabIndex = 0;
             box.SelectedIndexChanged += delegate {
                 ApplyTierChrome();
@@ -200,14 +202,14 @@ namespace UnifiedLabels
             Controls.Add(box);
         }
 
-        void SetupChoice(ComboBox box, int x, int width)
+        void SetupChoice(ComboBox box, int x, int width, int y)
         {
             box.Font = fieldFont;
             box.DropDownStyle = ComboBoxStyle.DropDown;
             box.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
             box.AutoCompleteSource = AutoCompleteSource.ListItems;
             box.MaxLength = 40;
-            box.SetBounds(x, FieldY, width, FieldHeight);
+            box.SetBounds(x, y, width, FieldHeight);
             box.TabIndex = box == departmentCombo ? 1 : 2;
             box.TextChanged += delegate { RaiseChanged(); };
             Controls.Add(box);
