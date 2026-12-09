@@ -20,12 +20,14 @@ namespace UnifiedLabels
     }
 
     /// <summary>
-    /// 部署・氏名2段（左右50×24）。用紙 100×24mm に 50×24mm を左右2枚。
-    /// layout が DeptNamePair のときだけ使う。書体・大きさ・位置・プリンター・回転はここで固定する。
+    /// 部署・氏名2段。用紙に 50mm 幅のラベルを左右2枚。
+    /// layout が DeptNamePair（100×24mm）または DeptNamePair35（100×35mm）のとき使う。
+    /// 描き方は共通で、用紙と文字の大きさだけ Profile で切り替える。書体・プリンター・回転はここで固定する。
     /// </summary>
     public static class DeptNamePairLabel
     {
         public const string LayoutName = "DeptNamePair";
+        public const string Layout35Name = "DeptNamePair35";
         /// <summary>印刷の回し方。小ネーム 50×24 に合わせ、回さない。実機で向きが違う・逆さなら 90f か -90f だけ変える。</summary>
         public const float RotateDegrees = 0f;
         public const float PaperWidthMm = 100f, PaperHeightMm = 24f;
@@ -54,34 +56,102 @@ namespace UnifiedLabels
         const int PaperWidthHundredths = 394, PaperHeightHundredths = 94, PaperTolerance = 4;
         const float WideBoxMm = 2000f;
 
+        /// <summary>50×24 と 50×35 で違う用紙・位置・収める幅。描き方は共通。</summary>
+        private sealed class Profile
+        {
+            public readonly float PaperHeightMm;
+            public readonly int PaperHeightHundredths;
+            public readonly float LabelHeightMm;
+            public readonly float UpperCenterMm;
+            public readonly float LowerCenterMm;
+            public readonly float SingleCenterMm;
+            public readonly float DeptTitleGapMm;
+            public readonly float FitWidthMm;
+            public readonly bool ScaleXOnly;
+            /// <summary>回転するときだけ使う用紙の高さ（1/100インチ）。</summary>
+            public readonly float RotationHeightHundredths;
+            public readonly string DisplayName;
+            public readonly string SizeText;
+
+            public Profile(float paperHeightMm, int paperHeightHundredths, float labelHeightMm,
+                float upperCenterMm, float lowerCenterMm, float singleCenterMm, float deptTitleGapMm,
+                float fitWidthMm, bool scaleXOnly, float rotationHeightHundredths, string displayName, string sizeText)
+            {
+                PaperHeightMm = paperHeightMm;
+                PaperHeightHundredths = paperHeightHundredths;
+                LabelHeightMm = labelHeightMm;
+                UpperCenterMm = upperCenterMm;
+                LowerCenterMm = lowerCenterMm;
+                SingleCenterMm = singleCenterMm;
+                DeptTitleGapMm = deptTitleGapMm;
+                FitWidthMm = fitWidthMm;
+                ScaleXOnly = scaleXOnly;
+                RotationHeightHundredths = rotationHeightHundredths;
+                DisplayName = displayName;
+                SizeText = sizeText;
+            }
+        }
+
+        /// <summary>50×24。上の定数をそのまま使う。</summary>
+        static readonly Profile Profile24 = new Profile(
+            PaperHeightMm, PaperHeightHundredths, LabelHeightMm,
+            UpperCenterMm, LowerCenterMm, SingleCenterMm, DeptTitleGapMm,
+            FitWidthMm, false, 94.5f,
+            "部署・氏名2段（左右 50 × 24mm）", "100 × 24mm");
+        /// <summary>50×35。1行が 46mm を超えるときは横だけ縮める。</summary>
+        static readonly Profile Profile35 = new Profile(
+            35f, 138, 35f,
+            9.7f, 24.4f, 17.5f, 3.3f,
+            46f, true, 137.8f,
+            "部署・氏名2段（左右 50 × 35mm）", "100 × 35mm");
+
+        static Profile ProfileOf(LabelSpec spec)
+        {
+            return Is35(spec) ? Profile35 : Profile24;
+        }
+
         /// <summary>画面プレビューが読む、いま一覧に入っている行。印刷の PrintPage では使わない。</summary>
         public static DeptNamePairEntry[] ScreenRows;
 
-        public static bool IsDeptNamePair(LabelSpec s) { return s != null && s.Layout == LayoutName; }
+        public static bool Is35(LabelSpec s) { return s != null && s.Layout == Layout35Name; }
 
-        /// <summary>100×24mm に近い寸法（縦横の入れ替わりも可）。</summary>
-        public static bool IsPaperOk(PaperSize paper)
+        public static bool IsDeptNamePair(LabelSpec s) { return s != null && (s.Layout == LayoutName || s.Layout == Layout35Name); }
+
+        public static Size Millimetres(LabelSpec spec)
+        {
+            Profile profile = ProfileOf(spec);
+            return new Size((int)PaperWidthMm, (int)profile.PaperHeightMm);
+        }
+
+        public static string SizeText(LabelSpec spec) { return ProfileOf(spec).SizeText; }
+
+        public static string DisplayName(LabelSpec spec) { return ProfileOf(spec).DisplayName; }
+
+        /// <summary>100×24mm または 100×35mm に近い寸法（縦横の入れ替わりも可）。差は 1mm（1/100インチで 4）。</summary>
+        public static bool IsPaperOk(PaperSize paper, LabelSpec spec)
         {
             if(paper == null) return false;
+            int height = ProfileOf(spec).PaperHeightHundredths;
             bool landscape = Math.Abs(paper.Width - PaperWidthHundredths) <= PaperTolerance
-                && Math.Abs(paper.Height - PaperHeightHundredths) <= PaperTolerance;
-            bool swapped = Math.Abs(paper.Width - PaperHeightHundredths) <= PaperTolerance
+                && Math.Abs(paper.Height - height) <= PaperTolerance;
+            bool swapped = Math.Abs(paper.Width - height) <= PaperTolerance
                 && Math.Abs(paper.Height - PaperWidthHundredths) <= PaperTolerance;
             return landscape || swapped;
         }
 
-        /// <summary>横100×縦24に近い用紙を先に選ぶ。無ければ縦横が入れ替わった用紙。どちらも無ければ null。</summary>
-        public static PaperSize ChoosePaper(System.Collections.IEnumerable available)
+        /// <summary>横100×縦が形式の高さに近い用紙を先に選ぶ。無ければ縦横が入れ替わった用紙。どちらも無ければ null。</summary>
+        public static PaperSize ChoosePaper(System.Collections.IEnumerable available, LabelSpec spec)
         {
             if(available == null) return null;
+            int height = ProfileOf(spec).PaperHeightHundredths;
             PaperSize swapped = null;
             foreach(object item in available) {
                 PaperSize paper = item as PaperSize;
                 if(paper == null) continue;
                 bool wide = Math.Abs(paper.Width - PaperWidthHundredths) <= PaperTolerance
-                    && Math.Abs(paper.Height - PaperHeightHundredths) <= PaperTolerance;
+                    && Math.Abs(paper.Height - height) <= PaperTolerance;
                 if(wide) return paper;
-                if(swapped == null && IsPaperOk(paper)) swapped = paper;
+                if(swapped == null && IsPaperOk(paper, spec)) swapped = paper;
             }
             return swapped;
         }
@@ -126,26 +196,27 @@ namespace UnifiedLabels
         }
 
         /// <summary>画面プレビュー。1ページ目（左・右）と、左右の境目の点線。</summary>
-        public static void DrawScreenPage(Graphics g, DeptNamePairEntry[] rows)
+        public static void DrawScreenPage(Graphics g, DeptNamePairEntry[] rows, LabelSpec spec)
         {
             if(g == null) return;
-            DrawPage(g, Expand(rows), 0, true);
+            DrawPage(g, Expand(rows), 0, true, ProfileOf(spec));
         }
 
         /// <summary>
         /// 印刷または印刷プレビューの1ページ。単位を 1/100インチにし、回転と印字位置調整を足してから左右を描く。
         /// 次のページがあれば true。
         /// </summary>
-        public static bool DrawPrintPage(Graphics g, IList<DeptNamePairEntry> slots, int page, PrintOffset offset, bool guides)
+        public static bool DrawPrintPage(Graphics g, IList<DeptNamePairEntry> slots, int page, PrintOffset offset, bool guides, LabelSpec spec)
         {
             if(g == null) return false;
+            Profile profile = ProfileOf(spec);
             GraphicsState state = g.Save();
             try {
                 g.PageUnit = GraphicsUnit.Inch;
                 g.ScaleTransform(0.01f, 0.01f);
-                ApplyRotation(g);
+                ApplyRotation(g, profile);
                 if(offset != null) g.TranslateTransform((float)offset.X / .254f, (float)offset.Y / .254f);
-                DrawPage(g, slots, page, guides);
+                DrawPage(g, slots, page, guides, profile);
             } finally { g.Restore(state); }
             int next = (page + 1) * 2;
             return slots != null && next < slots.Count;
@@ -176,34 +247,34 @@ namespace UnifiedLabels
             catch(UnauthorizedAccessException) { }
         }
 
-        static void DrawPage(Graphics g, IList<DeptNamePairEntry> slots, int page, bool guides)
+        static void DrawPage(Graphics g, IList<DeptNamePairEntry> slots, int page, bool guides, Profile profile)
         {
             int index = page * 2;
-            if(slots != null && index >= 0 && index < slots.Count) DrawLabel(g, slots[index], 0f);
-            if(slots != null && index + 1 < slots.Count) DrawLabel(g, slots[index + 1], LabelWidthMm);
-            if(guides) DrawCenterGuide(g);
+            if(slots != null && index >= 0 && index < slots.Count) DrawLabel(g, slots[index], 0f, profile);
+            if(slots != null && index + 1 < slots.Count) DrawLabel(g, slots[index + 1], LabelWidthMm, profile);
+            if(guides) DrawCenterGuide(g, profile);
         }
 
         /// <summary>プレビューだけの左右の境目（50mm）。印刷では呼ばない。</summary>
-        static void DrawCenterGuide(Graphics g)
+        static void DrawCenterGuide(Graphics g, Profile profile)
         {
             float x = Mm(LabelWidthMm);
             float y1 = Mm(1f);
-            float y2 = Mm(LabelHeightMm - 1f);
+            float y2 = Mm(profile.LabelHeightMm - 1f);
             using(Pen pen = new Pen(Color.FromArgb(150, 160, 170), 0.9f)) {
                 pen.DashStyle = DashStyle.Dash;
                 g.DrawLine(pen, x, y1, x, y2);
             }
         }
 
-        static void DrawLabel(Graphics g, DeptNamePairEntry row, float originMm)
+        static void DrawLabel(Graphics g, DeptNamePairEntry row, float originMm, Profile profile)
         {
             if(row == null) return;
             float origin = Mm(originMm);
             if(!row.TwoTier) {
                 string department = Clean(row.Department);
                 if(department.Length == 0) return;
-                DrawGrouped(g, new string[] { department }, origin, Mm(SingleCenterMm), SinglePoint(BigNameLabel.LengthWithoutSpaces(department)), 0f);
+                DrawGrouped(g, new string[] { department }, origin, Mm(profile.SingleCenterMm), SinglePoint(BigNameLabel.LengthWithoutSpaces(department), profile), 0f, profile);
                 return;
             }
             string dept = Clean(row.Department);
@@ -213,33 +284,42 @@ namespace UnifiedLabels
             if(title.Length > 0) upper.Add(title);
             if(upper.Count > 0) {
                 int letters = BigNameLabel.LengthWithoutSpaces(dept) + BigNameLabel.LengthWithoutSpaces(title);
-                float gap = upper.Count >= 2 ? DeptTitleGapMm : 0f;
-                DrawGrouped(g, upper.ToArray(), origin, Mm(UpperCenterMm), UpperPoint(letters), gap);
+                float gap = upper.Count >= 2 ? profile.DeptTitleGapMm : 0f;
+                DrawGrouped(g, upper.ToArray(), origin, Mm(profile.UpperCenterMm), UpperPoint(letters, profile), gap, profile);
             }
             string[] names = SplitName(row.Person);
             if(names.Length > 0) {
                 int letters = 0;
                 for(int i = 0; i < names.Length; i++) letters += BigNameLabel.LengthWithoutSpaces(names[i]);
-                float gap = names.Length >= 2 ? NameGapMm : 0f;
-                DrawGrouped(g, names, origin, Mm(LowerCenterMm), LowerPoint(letters), gap);
+                float gap = names.Length >= 2 ? NameGapMmFor(letters, profile) : 0f;
+                DrawGrouped(g, names, origin, Mm(profile.LowerCenterMm), LowerPoint(letters, profile), gap, profile);
             }
         }
 
-        /// <summary>かたまりを左右中央に置く。はみ出すときは pt と間を同じ割合で小さくする。横幅は縮めない。</summary>
-        static void DrawGrouped(Graphics g, string[] parts, float originX, float centerY, float startPt, float gapMm)
+        /// <summary>
+        /// かたまりを左右中央に置く。50×24 ははみ出すとき pt と間を同じ割合で小さくし、横幅は縮めない。
+        /// 50×35 は pt を変えず、46mm を超えるときだけ横を縮める。
+        /// </summary>
+        static void DrawGrouped(Graphics g, string[] parts, float originX, float centerY, float startPt, float gapMm, Profile profile)
         {
             if(parts == null || parts.Length == 0 || startPt <= 0f) return;
-            float limit = Mm(FitWidthMm);
+            float limit = Mm(profile.FitWidthMm);
             float nominalGap = Mm(gapMm);
             float pt = startPt;
             float gap = nominalGap;
-            for(int step = 0; step < 16; step++) {
+            float scaleX = 1f;
+            if(profile.ScaleXOnly) {
                 float width = MeasureGrouped(g, parts, pt, gap);
-                if(width <= limit || pt <= 1.01f) break;
-                float next = Math.Max(1f, pt * (limit / Math.Max(width, 0.01f)));
-                if(next >= pt - 0.01f) { pt = Math.Max(1f, pt - 0.5f); gap = nominalGap * (pt / startPt); break; }
-                pt = next;
-                gap = nominalGap * (pt / startPt);
+                if(width > limit) scaleX = limit / width;
+            } else {
+                for(int step = 0; step < 16; step++) {
+                    float width = MeasureGrouped(g, parts, pt, gap);
+                    if(width <= limit || pt <= 1.01f) break;
+                    float next = Math.Max(1f, pt * (limit / Math.Max(width, 0.01f)));
+                    if(next >= pt - 0.01f) { pt = Math.Max(1f, pt - 0.5f); gap = nominalGap * (pt / startPt); break; }
+                    pt = next;
+                    gap = nominalGap * (pt / startPt);
+                }
             }
             float centerX = originX + Mm(LabelWidthMm / 2f);
             float box = Mm(WideBoxMm);
@@ -261,6 +341,7 @@ namespace UnifiedLabels
                     GraphicsState state = g.Save();
                     try {
                         g.TranslateTransform(centerX, centerY);
+                        if(scaleX < 1f) g.ScaleTransform(scaleX, 1f);
                         float left = -total / 2f;
                         for(int i = 0; i < parts.Length; i++) {
                             float center = left + widths[i] / 2f;
@@ -289,8 +370,13 @@ namespace UnifiedLabels
             }
         }
 
-        static float UpperPoint(int letters)
+        static float UpperPoint(int letters, Profile profile)
         {
+            if(profile == Profile35) {
+                if(letters <= 2) return 31f;
+                if(letters <= 4) return 27f;
+                return 26f;
+            }
             if(letters <= 6) return UpperPt2;
             if(letters == 7) return UpperPt7;
             if(letters == 8) return UpperPt8;
@@ -298,8 +384,9 @@ namespace UnifiedLabels
             return UpperPt10;
         }
 
-        static float LowerPoint(int letters)
+        static float LowerPoint(int letters, Profile profile)
         {
+            if(profile == Profile35) return letters <= 4 ? 44.5f : 37f;
             if(letters <= 2) return LowerPt2;
             if(letters <= 4) return LowerPt3;
             if(letters == 5) return LowerPt5;
@@ -309,11 +396,18 @@ namespace UnifiedLabels
             return LowerPt9;
         }
 
-        static float SinglePoint(int letters)
+        static float SinglePoint(int letters, Profile profile)
         {
+            if(profile == Profile35) return letters <= 4 ? 45f : 42.5f;
             if(letters <= 3) return SinglePt3;
             if(letters == 4) return SinglePt4;
             return SinglePt5;
+        }
+
+        static float NameGapMmFor(int letters, Profile profile)
+        {
+            if(profile == Profile35) return letters <= 4 ? 7f : 3f;
+            return NameGapMm;
         }
 
         static string[] SplitName(string person)
@@ -339,10 +433,11 @@ namespace UnifiedLabels
             return row.TwoTier && IsBlank(row.Department) && IsBlank(row.Title) && IsBlank(row.Person);
         }
 
-        static void ApplyRotation(Graphics g)
+        static void ApplyRotation(Graphics g, Profile profile)
         {
             if(RotateDegrees == 0f) return;
-            const float paperWidth = 393.7f, paperHeight = 94.5f;
+            const float paperWidth = 393.7f;
+            float paperHeight = profile.RotationHeightHundredths;
             if(RotateDegrees == -90f) { g.RotateTransform(-90f); g.TranslateTransform(-paperHeight, 0f); return; }
             g.RotateTransform(RotateDegrees);
             if(RotateDegrees == 90f) g.TranslateTransform(0f, -paperWidth);
