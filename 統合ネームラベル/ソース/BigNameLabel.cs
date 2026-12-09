@@ -31,6 +31,10 @@ namespace UnifiedLabels
         const float WidthLimitMm = 198.1f;
         const float WideBoxMm = 2000f;
         const float TwoOrMorePt = 225.5f, SinglePt = 264f;
+        /// <summary>半角スペースで分けたとき、かたまりと次のかたまりの間（mm）。どこでも同じ幅。</summary>
+        const float PartGapMm = 20f;
+        /// <summary>半角スペースで分けたときの文字サイズ（pt）。文字数はスペースを除いた数。6文字以上は SpacedPt6。太字にはしない。</summary>
+        const float SpacedPt2 = 225.5f, SpacedPt3 = 216f, SpacedPt4 = 178f, SpacedPt5 = 133f, SpacedPt6 = 130f;
 
         public static bool IsBig(LabelSpec s) { return s != null && s.Layout == LayoutName; }
 
@@ -100,9 +104,10 @@ namespace UnifiedLabels
         }
 
         /// <summary>
-        /// 名前を1行で描く。ちょうど2文字のときは空白を除いて、左50mmと右150mmに1文字ずつ置く。
-        /// 1文字と3文字以上は、ラベル中央にまとめて描く。フォント名は Family（空なら MS Gothic）。太さは文字数だけで決める。
-        /// 見つからないときはプレビュー用に MS Gothic で描く。
+        /// 名前を1行で描く。フォント名は Family（空なら MS Gothic）。見つからないときはプレビュー用に MS Gothic。
+        /// 半角スペースがあるときは、スペースのところで分けて印字せず、間を 20mm あけて全体を左右・上下の中央に置く。文字数で大きさを変え、太字にはしない。198.1mm を超えるときは間の空きも含めて横だけ縮める。
+        /// スペースがないカタカナだけの2文字は、225.5pt・太字なしで中央に1かたまり。それ以外の2文字は空白を除いて左50mm・右150mm（225.5pt）。
+        /// 1文字は 264pt の太字で中央。3文字以上でスペースが無いときは 225.5pt で中央に1行。はみ出すときは横だけ縮める。
         /// </summary>
         public static void Draw(Graphics g, LabelSpec s, LabelData d)
         {
@@ -113,7 +118,14 @@ namespace UnifiedLabels
             int letters = LengthWithoutSpaces(name);
             if(letters == 0) return;
             string face = FindInstalledFamilyName(RequestedFamily(s)) ?? FontFamily;
-            if(letters == 2) {
+            if(name.IndexOf(' ') >= 0) {
+                string[] parts = name.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                if(parts.Length >= 2) {
+                    DrawSpacedParts(g, parts, face, SpacedPointSize(letters));
+                    return;
+                }
+            }
+            if(letters == 2 && !IsKatakanaOnly(name)) {
                 string stripped = name.Replace(" ", "").Replace("　", "");
                 string first = null, second = null;
                 System.Globalization.TextElementEnumerator elements = StringInfo.GetTextElementEnumerator(stripped);
@@ -161,6 +173,70 @@ namespace UnifiedLabels
                         g.TranslateTransform(Mm(LabelWidthMm / 2f), Mm(LabelHeightMm / 2f));
                         g.ScaleTransform(sx, 1f);
                         g.DrawString(name, font, Brushes.Black, new RectangleF(-box / 2f, -box / 2f, box, box), format);
+                    } finally { g.Restore(state); }
+                }
+            }
+        }
+
+        /// <summary>スペースを除いた文字数から、分けて並べるときの大きさ（pt）を決める。</summary>
+        static float SpacedPointSize(int letters)
+        {
+            if(letters <= 2) return SpacedPt2;
+            if(letters == 3) return SpacedPt3;
+            if(letters == 4) return SpacedPt4;
+            if(letters == 5) return SpacedPt5;
+            return SpacedPt6;
+        }
+
+        /// <summary>全角カタカナ（長音・中点を含む）または半角カタカナだけか。</summary>
+        static bool IsKatakanaOnly(string value)
+        {
+            if(string.IsNullOrEmpty(value)) return false;
+            for(int i = 0; i < value.Length; i++) {
+                char c = value[i];
+                bool full = c >= '\u30A0' && c <= '\u30FF';
+                bool half = c >= '\uFF65' && c <= '\uFF9F';
+                if(!full && !half) return false;
+            }
+            return true;
+        }
+
+        /// <summary>かたまりを左から並べ、間は 20mm。全体が 198.1mm を超えるときは横だけ同じ倍率で縮め、ラベルの中央に置く。</summary>
+        static void DrawSpacedParts(Graphics g, string[] parts, string face, float pt)
+        {
+            float gap = Mm(PartGapMm);
+            float limit = Mm(WidthLimitMm);
+            float box = Mm(WideBoxMm);
+            using(Font font = new Font(face, pt * 100f / 72f, FontStyle.Regular, GraphicsUnit.Pixel))
+            using(StringFormat measure = new StringFormat(StringFormat.GenericTypographic)) {
+                measure.FormatFlags |= StringFormatFlags.NoWrap;
+                float[] widths = new float[parts.Length];
+                float total = 0f;
+                for(int i = 0; i < parts.Length; i++) {
+                    widths[i] = g.MeasureString(parts[i], font, new PointF(0, 0), measure).Width;
+                    total += widths[i];
+                }
+                if(parts.Length > 1) total += gap * (parts.Length - 1);
+                float sx = total > limit ? limit / total : 1f;
+                using(StringFormat format = new StringFormat(StringFormat.GenericTypographic)) {
+                    format.FormatFlags |= StringFormatFlags.NoWrap;
+                    format.FormatFlags |= StringFormatFlags.NoClip;
+                    format.Alignment = StringAlignment.Center;
+                    format.LineAlignment = StringAlignment.Center;
+                    GraphicsState state = g.Save();
+                    try {
+                        g.TranslateTransform(Mm(LabelWidthMm / 2f), Mm(LabelHeightMm / 2f));
+                        g.ScaleTransform(sx, 1f);
+                        float left = -total / 2f;
+                        for(int i = 0; i < parts.Length; i++) {
+                            float center = left + widths[i] / 2f;
+                            GraphicsState partState = g.Save();
+                            try {
+                                g.TranslateTransform(center, 0f);
+                                g.DrawString(parts[i], font, Brushes.Black, new RectangleF(-box / 2f, -box / 2f, box, box), format);
+                            } finally { g.Restore(partState); }
+                            left += widths[i] + gap;
+                        }
                     } finally { g.Restore(state); }
                 }
             }
