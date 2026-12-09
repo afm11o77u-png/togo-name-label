@@ -7,29 +7,20 @@ using System.Windows.Forms;
 namespace UnifiedLabels
 {
     /// <summary>
-    /// 部署・氏名2段の1人ぶん。上の行が段・部署名・役職、下の行が氏名・枚数・削除。
+    /// 部署・氏名2段の1人ぶん。1行に段・部署名・役職・氏名・枚数・削除を並べる。
     /// 値は ComboBox.Text / TextBox.Text から直接読む。
     /// </summary>
     public sealed class DeptNamePairPersonPanel : Panel
     {
-        public const int PanelWidth = 296;
-        public const int PanelHeight = 84;
+        public const int PanelWidth = 436;
+        public const int PanelHeight = 44;
 
-        const int NumberWidth = 22;
-        const int FieldLeft = 24;
-        const int Gap = 4;
-        const int TierWidth = 52;
-        const int DeptWidth = 118;
-        const int TitleWidth = 90;
-        const int DeptWide = 212;
-        const int NameWidth = 174;
-        const int CopiesWidth = 50;
-        const int DeleteWidth = 36;
-        const int CaptionTop = 0;
-        const int FieldTop = 16;
-        const int Caption2Top = 42;
-        const int Field2Top = 56;
+        const int CaptionY = 2;
+        const int FieldY = 16;
         const int FieldHeight = 24;
+        const int DeptX = 74;
+        const int DeptWidth = 112;
+        const int DeptWide = 272;
 
         readonly Font captionFont = new Font("Yu Gothic UI", 8f, FontStyle.Regular, GraphicsUnit.Point);
         readonly Font fieldFont = new Font("Yu Gothic UI", 9f, FontStyle.Regular, GraphicsUnit.Point);
@@ -60,27 +51,21 @@ namespace UnifiedLabels
             numberLabel.ForeColor = Color.FromArgb(70, 74, 80);
             numberLabel.BackColor = Color.White;
             numberLabel.TextAlign = ContentAlignment.MiddleCenter;
-            numberLabel.SetBounds(0, 34, NumberWidth, 18);
+            numberLabel.SetBounds(0, 18, 18, 20);
             Controls.Add(numberLabel);
 
-            int tierX = FieldLeft;
-            int deptX = FieldLeft + TierWidth + Gap;
-            int titleX = deptX + DeptWidth + Gap;
-            int copiesX = titleX;
-            int deleteX = copiesX + CopiesWidth + Gap;
+            tierCaption = AddCaption("段", 20, 50, CaptionY);
+            deptCaption = AddCaption("部署名", DeptX, DeptWidth, CaptionY);
+            titleCaption = AddCaption("役職（任意）", 190, 72, CaptionY);
+            nameCaption = AddCaption("氏名", 266, 80, CaptionY);
+            copiesCaption = AddCaption("枚数", 350, 48, CaptionY);
 
-            tierCaption = AddCaption("段", tierX, TierWidth, CaptionTop);
-            deptCaption = AddCaption("部署名", deptX, DeptWidth, CaptionTop);
-            titleCaption = AddCaption("役職（任意）", titleX, TitleWidth, CaptionTop);
-            nameCaption = AddCaption("氏名", FieldLeft, NameWidth, Caption2Top);
-            copiesCaption = AddCaption("枚数", copiesX, CopiesWidth, Caption2Top);
-
-            SetupTier(tierCombo, tierX, TierWidth);
-            SetupChoice(departmentCombo, deptX, DeptWidth);
-            SetupChoice(titleCombo, titleX, TitleWidth);
+            SetupTier(tierCombo, 20, 50);
+            SetupChoice(departmentCombo, DeptX, DeptWidth);
+            SetupChoice(titleCombo, 190, 72);
             nameBox.Font = fieldFont;
             nameBox.MaxLength = 40;
-            nameBox.SetBounds(FieldLeft, Field2Top, NameWidth, FieldHeight);
+            nameBox.SetBounds(266, FieldY, 80, FieldHeight);
             nameBox.TabIndex = 3;
             nameBox.TextChanged += delegate { RaiseChanged(); };
             Controls.Add(nameBox);
@@ -91,14 +76,14 @@ namespace UnifiedLabels
             copiesUpDown.Value = 3;
             copiesUpDown.ImeMode = ImeMode.Disable;
             copiesUpDown.TextAlign = HorizontalAlignment.Right;
-            copiesUpDown.SetBounds(copiesX, Field2Top, CopiesWidth, FieldHeight);
+            copiesUpDown.SetBounds(350, FieldY, 48, FieldHeight);
             copiesUpDown.TabIndex = 4;
             copiesUpDown.ValueChanged += delegate { RaiseChanged(); };
             Controls.Add(copiesUpDown);
 
             deleteButton.Font = captionFont;
             deleteButton.Text = "削除";
-            deleteButton.SetBounds(deleteX, Field2Top, DeleteWidth, FieldHeight);
+            deleteButton.SetBounds(402, FieldY, 32, FieldHeight);
             deleteButton.TabIndex = 5;
             deleteButton.Click += delegate {
                 EventHandler handler = DeleteClicked;
@@ -206,7 +191,7 @@ namespace UnifiedLabels
             box.DropDownStyle = ComboBoxStyle.DropDownList;
             box.Items.AddRange(new object[] { "2段", "1段" });
             box.SelectedIndex = 0;
-            box.SetBounds(x, FieldTop, width, FieldHeight);
+            box.SetBounds(x, FieldY, width, FieldHeight);
             box.TabIndex = 0;
             box.SelectedIndexChanged += delegate {
                 ApplyTierChrome();
@@ -222,7 +207,7 @@ namespace UnifiedLabels
             box.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
             box.AutoCompleteSource = AutoCompleteSource.ListItems;
             box.MaxLength = 40;
-            box.SetBounds(x, FieldTop, width, FieldHeight);
+            box.SetBounds(x, FieldY, width, FieldHeight);
             box.TabIndex = box == departmentCombo ? 1 : 2;
             box.TextChanged += delegate { RaiseChanged(); };
             Controls.Add(box);

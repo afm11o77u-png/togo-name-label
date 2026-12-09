@@ -285,12 +285,15 @@ namespace UnifiedLabels
         int pairPage;
         // 固定レイアウト（リサイズ／均一スケールなし）。高さ優先で余白を確保し、右上ボタンとプレビューの重なりを避ける。
         const int FormClientWidth = 1102, FormClientHeight = 760;
-        const int FieldWidth = 220, FontBoxLeft = 238, FontBoxWidth = 48, FontUnitLeft = 288;
-        const int LeftX = 16, PreviewX = 340, PreviewWidth = 450;
-        const int GenericLeft = 800, GenericWidth = 144;
+        // 右のボタン列を右端へ寄せて空いた幅。プレビューと左の入力欄をこの分だけ右へ広げる。
+        const int LeftExtra = 142;
+        const int FieldWidth = 220 + LeftExtra, FontBoxLeft = 238 + LeftExtra, FontBoxWidth = 48, FontUnitLeft = 288 + LeftExtra;
+        const int LeftX = 16, PreviewX = 340 + LeftExtra, PreviewWidth = 450;
+        const int GenericWidth = 144;
+        const int GenericLeft = FormClientWidth - 16 - GenericWidth;
         const int PreviewTop = 36, PreviewHeight = 240;
         const int SampleCaptionTop = 286, SampleTop = 304, SampleHeight = 80;
-        const int SampleNoteLeft = 510, SampleColorTop = 388;
+        const int SampleNoteLeft = PreviewX + 170, SampleColorTop = 388;
         // プリンター行の下端＋余白のあとに帯を置く（部数スピナーの下端クリップ防止）。
         // 顧客〜形式〜会社名の余白拡大分だけ帯以降も下げる。
         const int LegendTop = 456, BandTop = 516, GuideTop = 568, ButtonTop = 620, StatusTop = 676;
@@ -347,7 +350,7 @@ public MainForm(string settingsFile)
             Text = "統合ネームラベル"+(AutoUpdater.CurrentLabel==""?"":" "+AutoUpdater.CurrentLabel); Font = new Font("Yu Gothic UI", 9);
             AutoScaleMode = AutoScaleMode.Dpi; ClientSize = new Size(FormClientWidth, FormClientHeight);
             FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; StartPosition = FormStartPosition.CenterScreen;
-            Label customerCaption=Caption("顧客",LeftX,CustomerCaptionTop);customerCaption.Width=80;Controls.Add(customerCaption); Field(customers,LeftX,CustomerFieldTop,300);
+            Label customerCaption=Caption("顧客",LeftX,CustomerCaptionTop);customerCaption.Width=80;Controls.Add(customerCaption); Field(customers,LeftX,CustomerFieldTop,300+LeftExtra);
             Button generic=new Button {Text="汎用ラベル"}; Field(generic,GenericLeft,CustomerCaptionTop,GenericWidth);
             generic.Click+=delegate {using(GenericLabelForm dlg=new GenericLabelForm(preferences)) dlg.ShowDialog(this); UpdatePreview();};
             Button releaseNotes=new Button {Text="更新内容"}; Field(releaseNotes,GenericLeft,CustomerCaptionTop+FieldHeight+4,GenericWidth);
@@ -369,8 +372,8 @@ public MainForm(string settingsFile)
             kinds.DropDownStyle = printers.DropDownStyle = papers.DropDownStyle = ComboBoxStyle.DropDownList;
             PopulateKindsCombo();
             formats.DropDownWidth=480;
-            Controls.Add(Caption("ラベル形式",LeftX,FormatCaptionTop)); Field(formats,LeftX,FormatFieldTop,300);
-            formatMemo.Left=LeftX; formatMemo.Top=FormatFieldTop+FieldHeight+4; formatMemo.Width=300; formatMemo.Height=18;
+            Controls.Add(Caption("ラベル形式",LeftX,FormatCaptionTop)); Field(formats,LeftX,FormatFieldTop,300+LeftExtra);
+            formatMemo.Left=LeftX; formatMemo.Top=FormatFieldTop+FieldHeight+4; formatMemo.Width=300+LeftExtra; formatMemo.Height=18;
             formatMemo.AutoSize=false; formatMemo.AutoEllipsis=true;
             formatMemo.Font=new Font("Yu Gothic UI", 8.5f);
             formatMemo.ForeColor=Color.FromArgb(40, 72, 112);
@@ -422,7 +425,7 @@ public MainForm(string settingsFile)
             lowerPersonFont.Top=PersonNoteTop; lowerPersonFontUnit.Top=PersonNoteTop;
             lowerPersonFont.Visible=lowerPersonFontUnit.Visible=false;
             numberFont.Top=NumberFieldTop; numberFontUnit.Top=NumberFieldTop;
-            digits.DropDownStyle=ComboBoxStyle.DropDownList; digits.Items.AddRange(new object[]{"数字4桁（Y含め5文字）","数字5桁（Y含め6文字）"}); Field(digits,LeftX,ExtraRowTop,300); digits.SelectedIndex=0;
+            digits.DropDownStyle=ComboBoxStyle.DropDownList; digits.Items.AddRange(new object[]{"数字4桁（Y含め5文字）","数字5桁（Y含め6文字）"}); Field(digits,LeftX,ExtraRowTop,300+LeftExtra); digits.SelectedIndex=0;
             Controls.Add(Caption("ラベルの内容（拡大表示）",PreviewX,6));
             preview.SetBounds(PreviewX,PreviewTop,PreviewWidth,PreviewHeight); preview.BackColor=Color.White; preview.BorderStyle=BorderStyle.FixedSingle;
             preview.SizeMode=PictureBoxSizeMode.Zoom; Controls.Add(preview);
