@@ -368,7 +368,7 @@ namespace UnifiedLabels
         }
         public static Size Millimetres(int kind) {
             if(BigNameLabel.IsBig(Items[kind])) return new Size(200,100);
-            if(DeptNamePairLabel.IsDeptNamePair(Items[kind])) return new Size(100,24);
+            if(DeptNamePairLabel.IsDeptNamePair(Items[kind])) return DeptNamePairLabel.Millimetres(Items[kind]);
             return Items[kind].Small?new Size(50,24):new Size(80,50);
         }
         /// <summary>CompanyCodeName の番号1欄あたりの最大桁。1～2桁が原則で、少し余裕を持たせる。</summary>
@@ -691,7 +691,7 @@ namespace UnifiedLabels
             LabelSpec s=Items[kind]; Size mm=Millimetres(kind); string name=NameForPrint(s,d.Person);
             if(s.Pending!="") { Line(g,"仕様確認中",P,Mm(1,1,mm.Width-2,mm.Height-2),16); return; }
             if(BigNameLabel.IsBig(s)) { BigNameLabel.Draw(g, s, d); return; }
-            if(DeptNamePairLabel.IsDeptNamePair(s)) { DeptNamePairLabel.DrawScreenPage(g, DeptNamePairLabel.ScreenRows); return; }
+            if(DeptNamePairLabel.IsDeptNamePair(s)) { DeptNamePairLabel.DrawScreenPage(g, DeptNamePairLabel.ScreenRows, s); return; }
             if(s.Layout=="Blank") return;
             // Layout=QR → kind=3 描画（同経路：数字X維持・QR横中央＝数字横中央）。部署・役職・氏名は kind=3 既存のまま。
             if(s.Layout=="QR") { LabelRenderer.Draw(g,3,d); return; }

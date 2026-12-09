@@ -1133,7 +1133,7 @@ public MainForm(string settingsFile)
             guide.Text="使用するラベル：白　｜　サイズ："+(active==0?"小（幅50mm・カット長24mm）":"大（幅50mm・カット長80mm）")+(active<2?"\r\nQRコード：Y＋数字"+count+"桁（例："+(count==5?"Y12345":"Y1234")+"／合計"+(count+1)+"文字）":"");
             // 青帯: 形式を選んだら常に詳細な貼り付け先を出す
             smallPlacement.Visible=true;
-            smallPlacement.Text=BigNameLabel.IsBig(spec) && string.IsNullOrEmpty(spec.Placement)?"大名前ラベル（BarTender 200 × 100mm）":DeptNamePairLabel.IsDeptNamePair(spec) && string.IsNullOrEmpty(spec.Placement)?"部署・氏名2段（左右 50 × 24mm）":"貼り付け先："+spec.Placement;
+            smallPlacement.Text=BigNameLabel.IsBig(spec) && string.IsNullOrEmpty(spec.Placement)?"大名前ラベル（BarTender 200 × 100mm）":DeptNamePairLabel.IsDeptNamePair(spec) && string.IsNullOrEmpty(spec.Placement)?DeptNamePairLabel.DisplayName(spec):"貼り付け先："+spec.Placement;
             smallPlacement.Font=placementBold;
             smallPlacement.BackColor=bandBlue;
             // 注記／要確認のみ表示（緑帯 GarmentSummary は別途維持）。
@@ -1145,7 +1145,7 @@ public MainForm(string settingsFile)
                 if(BigNameLabel.IsBig(spec)) {
                     guide.Text="サイズ：200 × 100mm（用紙 100 × 200mm・縦）　｜　プリンター："+BigNameLabel.PrinterName;
                 } else if(DeptNamePairLabel.IsDeptNamePair(spec)) {
-                    guide.Text="サイズ：100 × 24mm（左右 50 × 24mm）　｜　プリンター："+BigNameLabel.PrinterName;
+                    guide.Text="サイズ："+DeptNamePairLabel.SizeText(spec)+"（左右 50 × "+(DeptNamePairLabel.Is35(spec)?"35":"24")+"mm）　｜　プリンター："+BigNameLabel.PrinterName;
                 } else {
                     string color=LabelCatalog.ColorName(active,Current());
                     guide.Text=(color!=""?"使用するラベル："+color+"　｜　":"")+"サイズ："+(spec.UnknownSize?"未指定":spec.Small?"小（幅50mm・カット長24mm）":"大（幅50mm・カット長80mm）")+"\r\n"+(spec.Family=="MS PGothic"?"Pゴシック":spec.Family=="MS PMincho"?(spec.HeaderFamily!=""?"上段："+spec.HeaderFamily+"／下段P明朝":"P明朝"):"HG丸ゴシック")+(spec.StrictFont?"／氏名は20pt固定（収まらない場合は印刷できません）":"／文字の大きさは印字範囲に合わせて自動調整")+"／各欄右のptで変更可";
@@ -1349,7 +1349,7 @@ public MainForm(string settingsFile)
                     float left=(580-width)/2, top=30+(275-height)/2;
                     string previewCaption=LabelCatalog.Items[active].UnknownSize?"サイズ未指定（仕様確認中）":LabelCatalog.Items[active].Small?"小：50 × 24 mm":"大：80 × 50 mm（用紙幅50・カット長80 mm）";
                     if(BigNameLabel.IsBig(LabelCatalog.Items[active])) previewCaption="大名前ラベル：200 × 100 mm（"+BigNameLabel.PrinterName+"・用紙 100 × 200 mm）";
-                    if(DeptNamePairLabel.IsDeptNamePair(LabelCatalog.Items[active])) previewCaption="部署・氏名2段：100 × 24 mm（左右 50 × 24 mm・"+BigNameLabel.PrinterName+"）";
+                    if(DeptNamePairLabel.IsDeptNamePair(LabelCatalog.Items[active])) { string pairMm=DeptNamePairLabel.Is35(LabelCatalog.Items[active])?"35":"24"; previewCaption="部署・氏名2段：100 × "+pairMm+" mm（左右 50 × "+pairMm+" mm・"+BigNameLabel.PrinterName+"）"; }
                     using(Font caption=new Font("Yu Gothic UI",10,FontStyle.Bold,GraphicsUnit.Pixel))
                         g.DrawString(previewCaption,caption,Brushes.Black,12,8);
                     string colorName=LabelCatalog.ColorName(active,Current());
@@ -1446,7 +1446,7 @@ public MainForm(string settingsFile)
         {
             if(kind<0 || kind>=LabelCatalog.Items.Length) return null;
             if(BigNameLabel.IsBig(LabelCatalog.Items[kind])) return BigNameLabel.ChoosePaper(available);
-            if(DeptNamePairLabel.IsDeptNamePair(LabelCatalog.Items[kind])) return DeptNamePairLabel.ChoosePaper(available);
+            if(DeptNamePairLabel.IsDeptNamePair(LabelCatalog.Items[kind])) return DeptNamePairLabel.ChoosePaper(available, LabelCatalog.Items[kind]);
             return PrintDocumentBatchJobSender.ChoosePaper(available,LabelCatalog.Items[kind].Small);
         }
         static bool LandscapeForKind(int kind)
@@ -1466,8 +1466,10 @@ public MainForm(string settingsFile)
                 string fontError=BigNameLabel.MissingFontMessage(LabelCatalog.Items[active]);
                 if(fontError!=null) return fontError;
             }
-            if(active>=0 && active<LabelCatalog.Items.Length && DeptNamePairLabel.IsDeptNamePair(LabelCatalog.Items[active]) && !DeptNamePairLabel.IsPaperOk(papers.SelectedItem as PaperSize))
-                return "用紙が 100 × 24mm ではありません。プリンター「"+BigNameLabel.PrinterName+"」の用紙に 100 × 24mm（横）を登録してください。";
+            if(active>=0 && active<LabelCatalog.Items.Length && DeptNamePairLabel.IsDeptNamePair(LabelCatalog.Items[active]) && !DeptNamePairLabel.IsPaperOk(papers.SelectedItem as PaperSize, LabelCatalog.Items[active])) {
+                string pairSize=DeptNamePairLabel.SizeText(LabelCatalog.Items[active]);
+                return "用紙が "+pairSize+" ではありません。プリンター「"+BigNameLabel.PrinterName+"」の用紙に "+pairSize+"（横）を登録してください。";
+            }
             return null;
         }
         /// <summary>BigName と部署・氏名2段のときだけ TSC TTP-247 へ切り替え、ほかの形式に戻るときは元のプリンターへ戻す。changing 中に呼ぶ（SelectPrinter は呼ばない）。</summary>
@@ -1476,7 +1478,7 @@ public MainForm(string settingsFile)
             if(BigNameLabel.IsBig(spec) || DeptNamePairLabel.IsDeptNamePair(spec)) {
                 string target=BigNameLabel.FindPrinter();
                 if(target==null) {
-                    string paper=DeptNamePairLabel.IsDeptNamePair(spec)?"100 × 24mm（横）":"100 × 200mm（縦）";
+                    string paper=DeptNamePairLabel.IsDeptNamePair(spec)?DeptNamePairLabel.SizeText(spec)+"（横）":"100 × 200mm（縦）";
                     MessageBox.Show(this,"プリンター「"+BigNameLabel.PrinterName+"」が見つかりません。\r\nこのパソコンにプリンタードライバーを入れて、用紙「"+paper+"」を登録してください。\r\nプリンターはそのままにしています。この状態では印刷できません。","プリンターの確認",MessageBoxButtons.OK,MessageBoxIcon.Warning);
                     return;
                 }
@@ -1820,7 +1822,7 @@ public MainForm(string settingsFile)
                 if(pairSlots==null) pairSlots=DeptNamePairLabel.Expand(ReadPairRows());
                 PrintDocument doc=sender as PrintDocument;
                 bool guides=doc!=null && doc.PrintController is PreviewPrintController;
-                e.HasMorePages=DeptNamePairLabel.DrawPrintPage(e.Graphics, pairSlots, pairPage, CurrentOffset(), guides);
+                e.HasMorePages=DeptNamePairLabel.DrawPrintPage(e.Graphics, pairSlots, pairPage, CurrentOffset(), guides, LabelCatalog.Items[active]);
                 pairPage++;
                 if(!e.HasMorePages) { pairSlots=null; pairPage=0; }
                 return;
