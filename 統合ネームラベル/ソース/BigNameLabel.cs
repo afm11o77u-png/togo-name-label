@@ -35,6 +35,12 @@ namespace UnifiedLabels
         const float PartGapMm = 20f;
         /// <summary>半角スペースで分けたときの文字サイズ（pt）。文字数はスペースを除いた数。6文字以上は SpacedPt6。太字にはしない。</summary>
         const float SpacedPt2 = 225.5f, SpacedPt3 = 216f, SpacedPt4 = 178f, SpacedPt5 = 133f, SpacedPt6 = 130f;
+        /// <summary>半角カタカナが1文字でも入っているとき、1行の文字サイズ（pt）。スペースは残し、太字にはしない。</summary>
+        const float HalfwidthKatakanaPt = 150f;
+        /// <summary>かっこ付きのときの文字サイズ（pt）。文字数はかっことスペースを除いた数。3文字以下は ParenPt3、5文字以上は ParenPt5。太字にはしない。</summary>
+        const float ParenPt3 = 194f, ParenPt4 = 167f, ParenPt5 = 130f;
+        /// <summary>スペースもかっこもないときの文字サイズ（pt）。3・4文字は TwoOrMorePt。7文字以上は PlainPt7。1文字と2文字は別。</summary>
+        const float PlainPt5 = 180f, PlainPt6 = 150f, PlainPt7 = 130f;
 
         public static bool IsBig(LabelSpec s) { return s != null && s.Layout == LayoutName; }
 
@@ -105,9 +111,10 @@ namespace UnifiedLabels
 
         /// <summary>
         /// 名前を1行で描く。フォント名は Family（空なら MS Gothic）。見つからないときはプレビュー用に MS Gothic。
-        /// 半角スペースがあるときは、スペースのところで分けて印字せず、間を 20mm あけて全体を左右・上下の中央に置く。文字数で大きさを変え、太字にはしない。198.1mm を超えるときは間の空きも含めて横だけ縮める。
-        /// スペースがないカタカナだけの2文字は、225.5pt・太字なしで中央に1かたまり。それ以外の2文字は空白を除いて左50mm・右150mm（225.5pt）。
-        /// 1文字は 264pt の太字で中央。3文字以上でスペースが無いときは 225.5pt で中央に1行。はみ出すときは横だけ縮める。
+        /// 半角カタカナが1文字でも入るときは、スペースを残して 150pt で1行。かっこ付きはスペースを除き半角のかっこで1行（3文字以下194pt、4文字167pt、5文字以上130pt。文字数はかっことスペースを除く）。
+        /// 半角スペースだけがあるときは、スペースのところで分けて印字せず、間を 20mm あけて中央に置く。
+        /// どちらも無いとき、1文字は 264pt の太字。漢字などの2文字は左50mm・右150mm（225.5pt）。カタカナだけの2文字と3・4文字は 225.5pt で中央。5文字は180pt、6文字は150pt、7文字以上は130pt。
+        /// どれも左右・上下の中央。198.1mm を超えるときは横だけ縮める。太字は1文字だけ。
         /// </summary>
         public static void Draw(Graphics g, LabelSpec s, LabelData d)
         {
@@ -118,6 +125,14 @@ namespace UnifiedLabels
             int letters = LengthWithoutSpaces(name);
             if(letters == 0) return;
             string face = FindInstalledFamilyName(RequestedFamily(s)) ?? FontFamily;
+            if(HasHalfwidthKatakana(name)) {
+                DrawCenteredLine(g, name, face, HalfwidthKatakanaPt, FontStyle.Regular);
+                return;
+            }
+            if(HasParenthesis(name)) {
+                DrawCenteredLine(g, ParenthesisLine(name), face, ParenPointSize(LengthWithoutSpacesOrParens(name)), FontStyle.Regular);
+                return;
+            }
             if(name.IndexOf(' ') >= 0) {
                 string[] parts = name.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
                 if(parts.Length >= 2) {
@@ -154,14 +169,70 @@ namespace UnifiedLabels
                 }
             }
             bool single = letters == 1;
-            float pt = single ? SinglePt : TwoOrMorePt;
+            float pt = single ? SinglePt : PlainPointSize(letters);
             FontStyle style = single ? FontStyle.Bold : FontStyle.Regular;
+            DrawCenteredLine(g, name, face, pt, style);
+        }
+
+        /// <summary>半角カタカナ（中点・濁点を含む）が1文字でも入っているか。</summary>
+        static bool HasHalfwidthKatakana(string value)
+        {
+            if(string.IsNullOrEmpty(value)) return false;
+            for(int i = 0; i < value.Length; i++) {
+                char c = value[i];
+                if(c >= '\uFF65' && c <= '\uFF9F') return true;
+            }
+            return false;
+        }
+
+        /// <summary>半角または全角のかっこが入っているか。</summary>
+        static bool HasParenthesis(string value)
+        {
+            if(string.IsNullOrEmpty(value)) return false;
+            return value.IndexOf('(') >= 0 || value.IndexOf(')') >= 0 || value.IndexOf('（') >= 0 || value.IndexOf('）') >= 0;
+        }
+
+        /// <summary>スペースを除き、全角のかっこを半角にして、1行用の文字列にする。</summary>
+        static string ParenthesisLine(string value)
+        {
+            return (value ?? "").Replace(" ", "").Replace("　", "").Replace('（', '(').Replace('）', ')');
+        }
+
+        /// <summary>かっことスペースを除いた文字数。サロゲートペアは1文字。</summary>
+        static int LengthWithoutSpacesOrParens(string value)
+        {
+            if(string.IsNullOrEmpty(value)) return 0;
+            string stripped = value.Replace(" ", "").Replace("　", "").Replace("(", "").Replace(")", "").Replace("（", "").Replace("）", "");
+            return new StringInfo(stripped).LengthInTextElements;
+        }
+
+        /// <summary>かっこ付きの文字サイズ（pt）。3文字以下は 194、4文字は 167、5文字以上は 130。</summary>
+        static float ParenPointSize(int letters)
+        {
+            if(letters <= 3) return ParenPt3;
+            if(letters == 4) return ParenPt4;
+            return ParenPt5;
+        }
+
+        /// <summary>スペースもかっこもないときの文字サイズ（pt）。3・4文字は 225.5、5文字は 180、6文字は 150、7文字以上は 130。</summary>
+        static float PlainPointSize(int letters)
+        {
+            if(letters <= 4) return TwoOrMorePt;
+            if(letters == 5) return PlainPt5;
+            if(letters == 6) return PlainPt6;
+            return PlainPt7;
+        }
+
+        /// <summary>1行を左右・上下の中央に置く。198.1mm を超えるときは横だけ縮める。</summary>
+        static void DrawCenteredLine(Graphics g, string text, string face, float pt, FontStyle style)
+        {
+            if(string.IsNullOrEmpty(text)) return;
             float limit = Mm(WidthLimitMm);
             float box = Mm(WideBoxMm);
             using(Font font = new Font(face, pt * 100f / 72f, style, GraphicsUnit.Pixel))
             using(StringFormat measure = new StringFormat(StringFormat.GenericTypographic)) {
                 measure.FormatFlags |= StringFormatFlags.NoWrap;
-                float width = g.MeasureString(name, font, new PointF(0, 0), measure).Width;
+                float width = g.MeasureString(text, font, new PointF(0, 0), measure).Width;
                 float sx = width > limit ? limit / width : 1f;
                 using(StringFormat format = new StringFormat(StringFormat.GenericTypographic)) {
                     format.FormatFlags |= StringFormatFlags.NoWrap;
@@ -172,7 +243,7 @@ namespace UnifiedLabels
                     try {
                         g.TranslateTransform(Mm(LabelWidthMm / 2f), Mm(LabelHeightMm / 2f));
                         g.ScaleTransform(sx, 1f);
-                        g.DrawString(name, font, Brushes.Black, new RectangleF(-box / 2f, -box / 2f, box, box), format);
+                        g.DrawString(text, font, Brushes.Black, new RectangleF(-box / 2f, -box / 2f, box, box), format);
                     } finally { g.Restore(state); }
                 }
             }
