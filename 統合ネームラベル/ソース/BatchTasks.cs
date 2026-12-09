@@ -129,6 +129,8 @@ namespace UnifiedLabels
                 if(fontError!=null) return fontError;
                 return "この形式はタスクに追加できません。1枚ずつ印刷してください。";
             }
+            if(DeptNamePairLabel.IsDeptNamePair(LabelCatalog.Items[kind]))
+                return "この形式はタスクに追加できません。1枚ずつ印刷してください。";
             string error=LabelRenderer.Validate(kind,d);
             if(error!=null) return error;
             LabelSpec s=LabelCatalog.Items[kind];
