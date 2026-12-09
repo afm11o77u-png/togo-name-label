@@ -101,7 +101,7 @@ namespace UnifiedLabels
                     if(IsBlank(row.Person) && IsBlank(row.Department) && !IsBlank(row.Title))
                         return line + "行目：氏名を入力してください。";
                 } else if(IsBlank(row.Department)) {
-                    return line + "行目：部署名を入力してください。";
+                    return line + "行目：印字する文字を入力してください。";
                 }
                 if(row.Copies < 1 || row.Copies > 30) return line + "行目：枚数は1〜30で入力してください。";
                 any = true;

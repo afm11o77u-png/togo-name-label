@@ -278,7 +278,7 @@ namespace UnifiedLabels
         readonly NumericUpDown copies = new NumericUpDown();
         Label copiesCaption;
         Button addTaskButton;
-        readonly DataGridView pairGrid = new DataGridView();
+        readonly DeptNamePairListPanel pairList = new DeptNamePairListPanel();
         readonly Button pairAddRow = new Button();
         readonly System.Collections.Generic.Dictionary<int, System.Collections.Generic.List<DeptNamePairEntry>> pairByKind = new System.Collections.Generic.Dictionary<int, System.Collections.Generic.List<DeptNamePairEntry>>();
         System.Collections.Generic.List<DeptNamePairEntry> pairSlots;
@@ -612,7 +612,7 @@ public MainForm(string settingsFile)
             openTasks.Click += delegate { Safe(OpenBatchTasks); };
             document.BeginPrint += delegate { pairSlots=null; pairPage=0; };
             document.PrintPage += PrintPage;
-            SetupPairGrid();
+            SetupPairList();
             // 既に SelectedIndex==0 だと SelectedIndexChanged が飛ばず SwitchKind 未実行のまま起動することがある
             kinds.SelectedIndex=0;
             if(active<0) SwitchKind();
@@ -913,7 +913,7 @@ public MainForm(string settingsFile)
         void SwitchKind()
         {
             if(active>=0) {
-                if(IsPairKind(active)) SavePairGrid(active);
+                if(IsPairKind(active)) SavePairList(active);
                 drafts[active]=Current();
                 foreach(int id in LabelCatalog.ForCustomer(LabelCatalog.Items[active].Customer)) {
                     drafts[id].Person=drafts[active].Person; drafts[id].Number=drafts[active].Number; drafts[id].Digits=drafts[active].Digits;
@@ -1699,75 +1699,24 @@ public MainForm(string settingsFile)
             return kind>=0 && kind<LabelCatalog.Items.Length && DeptNamePairLabel.IsDeptNamePair(LabelCatalog.Items[kind]);
         }
         bool IsActivePair() { return IsPairKind(active); }
-        void SetupPairGrid()
+        void SetupPairList()
         {
-            pairGrid.Visible=false;
-            pairGrid.SetBounds(LeftX, HeaderLabelTop, PreviewX-LeftX-8, 280);
-            pairGrid.AllowUserToAddRows=false;
-            pairGrid.AllowUserToDeleteRows=false;
-            pairGrid.RowHeadersVisible=false;
-            pairGrid.SelectionMode=DataGridViewSelectionMode.CellSelect;
-            pairGrid.MultiSelect=false;
-            pairGrid.AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.None;
-            pairGrid.Font=new Font("Yu Gothic UI", 9f);
-            pairGrid.EditMode=DataGridViewEditMode.EditOnEnter;
-            DataGridViewComboBoxColumn tier=new DataGridViewComboBoxColumn();
-            tier.HeaderText="段"; tier.Width=46; tier.FlatStyle=FlatStyle.Flat;
-            tier.Items.AddRange(new object[]{"2段","1段"});
-            DataGridViewComboBoxColumn dept=new DataGridViewComboBoxColumn();
-            dept.HeaderText="部署名"; dept.Width=72; dept.FlatStyle=FlatStyle.Flat;
-            DataGridViewComboBoxColumn title=new DataGridViewComboBoxColumn();
-            title.HeaderText="役職（任意）"; title.Width=64; title.FlatStyle=FlatStyle.Flat;
-            DataGridViewTextBoxColumn name=new DataGridViewTextBoxColumn();
-            name.HeaderText="氏名"; name.Width=62; name.MaxInputLength=40;
-            DataGridViewTextBoxColumn count=new DataGridViewTextBoxColumn();
-            count.HeaderText="枚数"; count.Width=36; count.MaxInputLength=2;
-            DataGridViewButtonColumn delete=new DataGridViewButtonColumn();
-            delete.HeaderText="削除"; delete.Text="削除"; delete.UseColumnTextForButtonValue=true; delete.Width=36;
-            pairGrid.Columns.AddRange(new DataGridViewColumn[]{tier, dept, title, name, count, delete});
-            pairGrid.DataError+=delegate(object sender, DataGridViewDataErrorEventArgs e) { e.ThrowException=false; };
-            pairGrid.EditingControlShowing+=delegate(object sender, DataGridViewEditingControlShowingEventArgs e) {
-                ComboBox box=e.Control as ComboBox;
-                if(box==null) return;
-                int col=pairGrid.CurrentCell==null?-1:pairGrid.CurrentCell.ColumnIndex;
-                box.MaxLength=40;
-                if(col==1 || col==2) {
-                    box.DropDownStyle=ComboBoxStyle.DropDown;
-                    box.AutoCompleteMode=AutoCompleteMode.SuggestAppend;
-                    box.AutoCompleteSource=AutoCompleteSource.ListItems;
-                } else {
-                    box.DropDownStyle=ComboBoxStyle.DropDownList;
-                    box.AutoCompleteMode=AutoCompleteMode.None;
-                }
-            };
-            pairGrid.CellValidating+=delegate(object sender, DataGridViewCellValidatingEventArgs e) {
-                if(e.ColumnIndex!=1 && e.ColumnIndex!=2) return;
-                DataGridViewComboBoxColumn column=pairGrid.Columns[e.ColumnIndex] as DataGridViewComboBoxColumn;
-                string text=e.FormattedValue==null?"":e.FormattedValue.ToString();
-                if(column!=null && !column.Items.Contains(text)) column.Items.Add(text);
-            };
-            pairGrid.CurrentCellDirtyStateChanged+=delegate {
-                if(pairGrid.IsCurrentCellDirty) pairGrid.CommitEdit(DataGridViewDataErrorContexts.Commit);
-            };
-            pairGrid.CellValueChanged+=delegate { if(!changing && !pairRefreshing && pairGrid.Visible) { SyncPairScreen(); Safe(UpdateSample); UpdatePreview(); } };
-            pairGrid.CellContentClick+=delegate(object sender, DataGridViewCellEventArgs e) {
-                if(e.RowIndex<0 || e.ColumnIndex!=5) return;
-                if(pairGrid.IsCurrentCellDirty) pairGrid.EndEdit();
-                if(e.RowIndex>=pairGrid.Rows.Count) return;
-                pairGrid.Rows.RemoveAt(e.RowIndex);
-                SyncPairScreen(); Safe(UpdateSample); UpdatePreview();
-            };
-            Controls.Add(pairGrid);
+            pairList.Visible=false;
+            pairList.SetBounds(LeftX, HeaderLabelTop, PreviewX-LeftX-8, 280);
+            pairList.Changed+=delegate { if(!changing && !pairRefreshing && pairList.Visible) { SyncPairScreen(); Safe(UpdateSample); UpdatePreview(); } };
+            Controls.Add(pairList);
             pairAddRow.Text="＋"; pairAddRow.Visible=false;
-            pairAddRow.SetBounds(LeftX, pairGrid.Bottom+6, 36, 28);
+            pairAddRow.SetBounds(LeftX, pairList.Bottom+6, 36, 28);
             pairAddRow.Click+=delegate {
                 if(changing) return;
-                pairGrid.EndEdit();
                 RememberPairInputs();
+                LabelSpec spec=active>=0 && active<LabelCatalog.Items.Length?LabelCatalog.Items[active]:null;
+                DeptNamePairPersonPanel added=null;
                 changing=true;
-                try { pairGrid.Rows.Add("2段", "", "", "", "3"); }
+                try { added=pairList.AddPerson(new DeptNamePairEntry(), DeptNamePairLabel.DepartmentChoices(spec), DeptNamePairLabel.TitleChoices(spec)); }
                 finally { changing=false; }
                 RefreshPairCombos();
+                if(added!=null) added.FocusDepartment();
                 SyncPairScreen(); Safe(UpdateSample); UpdatePreview();
             };
             Controls.Add(pairAddRow);
@@ -1783,15 +1732,15 @@ public MainForm(string settingsFile)
                 if(addTaskButton!=null) addTaskButton.Enabled=false;
                 int top=formatMemo.Visible?formatMemo.Bottom+8:HeaderLabelTop;
                 int height=Math.Max(120, LegendTop-top-40);
-                pairGrid.SetBounds(LeftX, top, PreviewX-LeftX-8, height);
-                pairAddRow.SetBounds(LeftX, pairGrid.Bottom+4, 36, 28);
-                pairGrid.Visible=true;
+                pairList.SetBounds(LeftX, top, PreviewX-LeftX-8, height);
+                pairAddRow.SetBounds(LeftX, pairList.Bottom+4, 36, 28);
+                pairList.Visible=true;
                 pairAddRow.Visible=true;
-                pairGrid.BringToFront();
+                pairList.BringToFront();
                 pairAddRow.BringToFront();
-                LoadPairGrid(active);
+                LoadPairList(active);
             } else {
-                pairGrid.Visible=false;
+                pairList.Visible=false;
                 pairAddRow.Visible=false;
                 copies.Visible=true;
                 if(copiesCaption!=null) copiesCaption.Visible=true;
@@ -1799,79 +1748,40 @@ public MainForm(string settingsFile)
                 DeptNamePairLabel.ScreenRows=null;
             }
         }
-        void LoadPairGrid(int kind)
+        void LoadPairList(int kind)
         {
             changing=true;
             try {
-                pairGrid.Rows.Clear();
-                RefreshPairCombos();
+                LabelSpec spec=active>=0 && active<LabelCatalog.Items.Length?LabelCatalog.Items[active]:null;
+                string[] departmentChoices=DeptNamePairLabel.DepartmentChoices(spec);
+                string[] titleChoices=DeptNamePairLabel.TitleChoices(spec);
                 System.Collections.Generic.List<DeptNamePairEntry> saved;
-                if(!pairByKind.TryGetValue(kind, out saved) || saved.Count==0) pairGrid.Rows.Add("2段", "", "", "", "3");
-                else foreach(DeptNamePairEntry row in saved) {
-                    EnsurePairItem(1, row.Department??"");
-                    EnsurePairItem(2, row.Title??"");
-                    pairGrid.Rows.Add(row.TwoTier?"2段":"1段", row.Department??"", row.Title??"", row.Person??"", row.Copies.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                if(!pairByKind.TryGetValue(kind, out saved) || saved==null || saved.Count==0) {
+                    saved=new System.Collections.Generic.List<DeptNamePairEntry>();
+                    saved.Add(new DeptNamePairEntry());
                 }
+                pairList.SetRows(saved, departmentChoices, titleChoices);
             } finally { changing=false; }
             SyncPairScreen();
         }
-        void SavePairGrid(int kind)
+        void SavePairList(int kind)
         {
-            if(pairGrid==null) return;
+            if(pairList==null) return;
             pairByKind[kind]=ReadPairRows();
         }
         void RefreshPairCombos()
         {
             LabelSpec spec=active>=0 && active<LabelCatalog.Items.Length?LabelCatalog.Items[active]:null;
-            FillPairCombo(1, DeptNamePairLabel.DepartmentChoices(spec));
-            FillPairCombo(2, DeptNamePairLabel.TitleChoices(spec));
-        }
-        void EnsurePairItem(int column, string text)
-        {
-            DataGridViewComboBoxColumn combo=pairGrid.Columns[column] as DataGridViewComboBoxColumn;
-            if(combo!=null && text!=null && !combo.Items.Contains(text)) combo.Items.Add(text);
-        }
-        void FillPairCombo(int column, string[] values)
-        {
-            DataGridViewComboBoxColumn combo=pairGrid.Columns[column] as DataGridViewComboBoxColumn;
-            if(combo==null) return;
-            combo.Items.Clear();
-            if(values!=null) foreach(string value in values) if(!combo.Items.Contains(value)) combo.Items.Add(value);
-            if(!combo.Items.Contains("")) combo.Items.Insert(0, "");
-            foreach(DataGridViewRow row in pairGrid.Rows) {
-                object current=row.Cells[column].Value;
-                string text=current==null?"":current.ToString();
-                if(!combo.Items.Contains(text)) combo.Items.Add(text);
-            }
+            pairList.SetChoices(DeptNamePairLabel.DepartmentChoices(spec), DeptNamePairLabel.TitleChoices(spec));
         }
         System.Collections.Generic.List<DeptNamePairEntry> ReadPairRows()
         {
-            System.Collections.Generic.List<DeptNamePairEntry> rows=new System.Collections.Generic.List<DeptNamePairEntry>();
-            if(!pairGrid.Visible) {
+            if(pairList==null || !pairList.Visible) {
                 System.Collections.Generic.List<DeptNamePairEntry> saved;
-                if(active>=0 && pairByKind.TryGetValue(active, out saved)) return saved;
-                return rows;
+                if(active>=0 && pairByKind.TryGetValue(active, out saved) && saved!=null) return saved;
+                return new System.Collections.Generic.List<DeptNamePairEntry>();
             }
-            if(pairGrid.IsCurrentCellDirty) pairGrid.EndEdit();
-            foreach(DataGridViewRow gridRow in pairGrid.Rows) {
-                if(gridRow.IsNewRow) continue;
-                DeptNamePairEntry row=new DeptNamePairEntry();
-                string tier=CellText(gridRow, 0);
-                row.TwoTier=tier!="1段";
-                row.Department=CellText(gridRow, 1).Replace('　',' ').Trim();
-                row.Title=CellText(gridRow, 2).Replace('　',' ').Trim();
-                row.Person=CellText(gridRow, 3).Replace('　',' ').Trim();
-                int copies;
-                if(!int.TryParse(CellText(gridRow, 4).Trim(), out copies)) copies=0;
-                row.Copies=copies;
-                rows.Add(row);
-            }
-            return rows;
-        }
-        static string CellText(DataGridViewRow row, int column)
-        {
-            object value=row.Cells[column].Value;
-            return value==null?"":value.ToString();
+            return pairList.ReadRows();
         }
         bool pairRefreshing;
         void SyncPairScreen()
@@ -1896,7 +1806,7 @@ public MainForm(string settingsFile)
             System.Collections.Generic.List<string> titles=new System.Collections.Generic.List<string>();
             foreach(DeptNamePairEntry row in rows) {
                 if(!string.IsNullOrWhiteSpace(row.Department)) departments.Add(row.Department);
-                if(!string.IsNullOrWhiteSpace(row.Title)) titles.Add(row.Title);
+                if(row.TwoTier && !string.IsNullOrWhiteSpace(row.Title)) titles.Add(row.Title);
             }
             DeptNamePairLabel.Remember(departments, titles);
             RefreshPairCombos();

@@ -59,6 +59,7 @@
     <Compile Include="LabelCatalog.cs" />
     <Compile Include="BigNameLabel.cs" />
     <Compile Include="DeptNamePairLabel.cs" />
+    <Compile Include="DeptNamePairInput.cs" />
     <Compile Include="GenericLabel.cs" />
     <Compile Include="BatchTasks.cs" />
     <Compile Include="BatchTaskForm.cs" />
