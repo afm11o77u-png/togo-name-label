@@ -276,6 +276,13 @@ namespace UnifiedLabels
         readonly Font placementBold = new Font("Yu Gothic UI",10,FontStyle.Bold);
         int garmentSummarySlot;
         readonly NumericUpDown copies = new NumericUpDown();
+        Label copiesCaption;
+        Button addTaskButton;
+        readonly DataGridView pairGrid = new DataGridView();
+        readonly Button pairAddRow = new Button();
+        readonly System.Collections.Generic.Dictionary<int, System.Collections.Generic.List<DeptNamePairEntry>> pairByKind = new System.Collections.Generic.Dictionary<int, System.Collections.Generic.List<DeptNamePairEntry>>();
+        System.Collections.Generic.List<DeptNamePairEntry> pairSlots;
+        int pairPage;
         // 固定レイアウト（リサイズ／均一スケールなし）。高さ優先で余白を確保し、右上ボタンとプレビューの重なりを避ける。
         const int FormClientWidth = 1102, FormClientHeight = 760;
         const int FieldWidth = 220, FontBoxLeft = 238, FontBoxWidth = 48, FontUnitLeft = 288;
@@ -430,7 +437,7 @@ public MainForm(string settingsFile)
             const int printerFieldTop = LegendTop + CaptionToField;
             Controls.Add(Caption("プリンター",LeftX,LegendTop)); Field(printers,LeftX,printerFieldTop,400);
             Controls.Add(Caption("用紙サイズ",430,LegendTop)); Field(papers,430,printerFieldTop,280);
-            Label copiesCaption=Caption("部数",730,LegendTop); Controls.Add(copiesCaption); Field(copies,730,printerFieldTop,90); copies.Minimum=1; copies.Maximum=30; copies.Value=1;
+            copiesCaption=Caption("部数",730,LegendTop); Controls.Add(copiesCaption); Field(copies,730,printerFieldTop,90); copies.Minimum=1; copies.Maximum=30; copies.Value=1;
             EnsurePreferredHeight(copies);
             // 貼り付け先帯の直上。高さ0で開始し、複数形式時だけ UpdateGarmentSummary で押し広げ。
             garmentSummary.SetBounds(LeftX,BandTop,FormClientWidth-24,0); garmentSummary.Visible=false;
@@ -444,7 +451,7 @@ public MainForm(string settingsFile)
             clientColor.Visible=false; clientColor.MaxLength=20;
             clientColor.SetBounds(LeftX+170,LegendTop,200,FieldHeight); Controls.Add(clientColor);
             Button page = new Button {Text="用紙・方向設定"}, proof = new Button {Text="印刷プレビュー"}, print = new Button {Text="印刷"};
-            Button addTask = new Button {Text="タスクに追加"}, openTasks = new Button {Text="タスク一覧"};
+            addTaskButton = new Button {Text="タスクに追加"}; Button addTask = addTaskButton, openTasks = new Button {Text="タスク一覧"};
             Button printerSetup = new Button {Text="プリンター設定"};
             // 印刷プレビューの右隣にプリンター設定。重なる印字位置調整以降は142px右へ（右端の余白20は従来どおり）。
             Field(page,LeftX,ButtonTop,150); Field(proof,172,ButtonTop,130); Field(printerSetup,312,ButtonTop,130);
@@ -598,12 +605,14 @@ public MainForm(string settingsFile)
             printers.SelectedIndexChanged += delegate { SelectPrinter(); };
             papers.SelectedIndexChanged += delegate { if(!changing && papers.SelectedItem != null) { document.DefaultPageSettings.PaperSize=(PaperSize)papers.SelectedItem; UpdatePreview(); } };
             page.Click += delegate { Safe(delegate { using(PageSetupDialog dlg = new PageSetupDialog {Document=document,EnableMetric=true}) { dlg.ShowDialog(this); SyncPrinter(); } }); };
-            proof.Click += delegate { if(Check()) Safe(delegate { using(PrintPreviewDialog dlg = new PrintPreviewDialog {Document=document,Width=1050,Height=760}) dlg.ShowDialog(this); }); };
+            proof.Click += delegate { if(Check()) Safe(delegate { if(IsActivePair()) document.PrinterSettings.Copies=1; using(PrintPreviewDialog dlg = new PrintPreviewDialog {Document=document,Width=1050,Height=760}) dlg.ShowDialog(this); }); };
             printerSetup.Click += delegate { Safe(delegate { OpenPrinterDriverSettings(printerSetup); }); };
-            print.Click += delegate { if(Check()) Safe(delegate { isPrinting=true; print.Enabled=false; printerSetup.Enabled=false; try { document.PrinterSettings.Copies=(short)copies.Value; document.Print(); status.Text="印刷データをプリンターへ送信しました。"; } finally { print.Enabled=true; printerSetup.Enabled=true; isPrinting=false; } }); };
+            print.Click += delegate { if(Check()) Safe(delegate { isPrinting=true; print.Enabled=false; printerSetup.Enabled=false; try { if(IsActivePair()) { RememberPairInputs(); document.PrinterSettings.Copies=1; } else document.PrinterSettings.Copies=(short)copies.Value; document.Print(); status.Text="印刷データをプリンターへ送信しました。"; } finally { print.Enabled=true; printerSetup.Enabled=true; isPrinting=false; } }); };
             addTask.Click += delegate { Safe(AddCurrentToBatchTasks); };
             openTasks.Click += delegate { Safe(OpenBatchTasks); };
+            document.BeginPrint += delegate { pairSlots=null; pairPage=0; };
             document.PrintPage += PrintPage;
+            SetupPairGrid();
             // 既に SelectedIndex==0 だと SelectedIndexChanged が飛ばず SwitchKind 未実行のまま起動することがある
             kinds.SelectedIndex=0;
             if(active<0) SwitchKind();
@@ -904,6 +913,7 @@ public MainForm(string settingsFile)
         void SwitchKind()
         {
             if(active>=0) {
+                if(IsPairKind(active)) SavePairGrid(active);
                 drafts[active]=Current();
                 foreach(int id in LabelCatalog.ForCustomer(LabelCatalog.Items[active].Customer)) {
                     drafts[id].Person=drafts[active].Person; drafts[id].Number=drafts[active].Number; drafts[id].Digits=drafts[active].Digits;
@@ -1030,6 +1040,7 @@ public MainForm(string settingsFile)
             if(companyCode) SyncCompanyCodePartsFromNumber();
             ApplyAutoPrinter(spec);
             document.DefaultPageSettings.Landscape=LandscapeForKind(active);
+            ApplyPairChrome(spec);
             changing=false; Safe(UpdateSample); Safe(LoadPapers); UpdatePreview();
         }
         /// <summary>氏名欄の最大文字数。</summary>
@@ -1119,7 +1130,7 @@ public MainForm(string settingsFile)
             guide.Text="使用するラベル：白　｜　サイズ："+(active==0?"小（幅50mm・カット長24mm）":"大（幅50mm・カット長80mm）")+(active<2?"\r\nQRコード：Y＋数字"+count+"桁（例："+(count==5?"Y12345":"Y1234")+"／合計"+(count+1)+"文字）":"");
             // 青帯: 形式を選んだら常に詳細な貼り付け先を出す
             smallPlacement.Visible=true;
-            smallPlacement.Text=BigNameLabel.IsBig(spec) && string.IsNullOrEmpty(spec.Placement)?"大名前ラベル（BarTender 200 × 100mm）":"貼り付け先："+spec.Placement;
+            smallPlacement.Text=BigNameLabel.IsBig(spec) && string.IsNullOrEmpty(spec.Placement)?"大名前ラベル（BarTender 200 × 100mm）":DeptNamePairLabel.IsDeptNamePair(spec) && string.IsNullOrEmpty(spec.Placement)?"部署・氏名2段（左右 50 × 24mm）":"貼り付け先："+spec.Placement;
             smallPlacement.Font=placementBold;
             smallPlacement.BackColor=bandBlue;
             // 注記／要確認のみ表示（緑帯 GarmentSummary は別途維持）。
@@ -1130,6 +1141,8 @@ public MainForm(string settingsFile)
             if(active>=4) {
                 if(BigNameLabel.IsBig(spec)) {
                     guide.Text="サイズ：200 × 100mm（用紙 100 × 200mm・縦）　｜　プリンター："+BigNameLabel.PrinterName;
+                } else if(DeptNamePairLabel.IsDeptNamePair(spec)) {
+                    guide.Text="サイズ：100 × 24mm（左右 50 × 24mm）　｜　プリンター："+BigNameLabel.PrinterName;
                 } else {
                     string color=LabelCatalog.ColorName(active,Current());
                     guide.Text=(color!=""?"使用するラベル："+color+"　｜　":"")+"サイズ："+(spec.UnknownSize?"未指定":spec.Small?"小（幅50mm・カット長24mm）":"大（幅50mm・カット長80mm）")+"\r\n"+(spec.Family=="MS PGothic"?"Pゴシック":spec.Family=="MS PMincho"?(spec.HeaderFamily!=""?"上段："+spec.HeaderFamily+"／下段P明朝":"P明朝"):"HG丸ゴシック")+(spec.StrictFont?"／氏名は20pt固定（収まらない場合は印刷できません）":"／文字の大きさは印字範囲に合わせて自動調整")+"／各欄右のptで変更可";
@@ -1317,9 +1330,9 @@ public MainForm(string settingsFile)
             Image old=sample.Image; sample.Image=bitmap; if(old!=null) old.Dispose();
         }
         void UpdatePreview() {
-            Safe(delegate { PrintOffset offset=CurrentOffset();Bitmap bmp=CreatePreview(offset);Image old=preview.Image;preview.Image=bmp;if(old!=null)old.Dispose();
+            Safe(delegate { if(IsActivePair()) SyncPairScreen(); PrintOffset offset=CurrentOffset();Bitmap bmp=CreatePreview(offset);Image old=preview.Image;preview.Image=bmp;if(old!=null)old.Dispose();
                 offsetSummary.Text="左右："+offset.X.ToString("0.0")+" mm\r\n上下："+offset.Y.ToString("0.0")+" mm";
-                status.Text=PaperError()??LabelRenderer.Validate(active,Current())??"印刷できます。用紙サイズと印刷方向を確認してください。";
+                status.Text=PaperError()??PairInputError()??LabelRenderer.Validate(active,Current())??"印刷できます。用紙サイズと印刷方向を確認してください。";
             });
         }
         Bitmap CreatePreview(PrintOffset offset) {
@@ -1333,6 +1346,7 @@ public MainForm(string settingsFile)
                     float left=(580-width)/2, top=30+(275-height)/2;
                     string previewCaption=LabelCatalog.Items[active].UnknownSize?"サイズ未指定（仕様確認中）":LabelCatalog.Items[active].Small?"小：50 × 24 mm":"大：80 × 50 mm（用紙幅50・カット長80 mm）";
                     if(BigNameLabel.IsBig(LabelCatalog.Items[active])) previewCaption="大名前ラベル：200 × 100 mm（"+BigNameLabel.PrinterName+"・用紙 100 × 200 mm）";
+                    if(DeptNamePairLabel.IsDeptNamePair(LabelCatalog.Items[active])) previewCaption="部署・氏名2段：100 × 24 mm（左右 50 × 24 mm・"+BigNameLabel.PrinterName+"）";
                     using(Font caption=new Font("Yu Gothic UI",10,FontStyle.Bold,GraphicsUnit.Pixel))
                         g.DrawString(previewCaption,caption,Brushes.Black,12,8);
                     string colorName=LabelCatalog.ColorName(active,Current());
@@ -1356,7 +1370,7 @@ public MainForm(string settingsFile)
         }
         void OpenOffset() {
             string key=OffsetKey; using(OffsetDialog dlg=new OffsetDialog(document.PrinterSettings.PrinterName+"\r\n"+customers.Text+" ／ "+formats.Text+" ／ "+LabelCatalog.Items[active].Placement,preferences.Get(key),CreatePreview,delegate(PrintOffset p) {
-                if(!Check()) return; short oldCopies=document.PrinterSettings.Copies; try {temporaryOffset=p;document.PrinterSettings.Copies=1;document.Print();} finally {temporaryOffset=null;document.PrinterSettings.Copies=oldCopies;}
+                if(!Check()) return; if(IsActivePair()) RememberPairInputs(); short oldCopies=document.PrinterSettings.Copies; try {temporaryOffset=p;document.PrinterSettings.Copies=1;document.Print();} finally {temporaryOffset=null;document.PrinterSettings.Copies=oldCopies;}
             },delegate(PrintOffset p) {preferences.Set(key,p);})) dlg.ShowDialog(this); UpdatePreview();
         }
         /// <summary>今選んでいるプリンターの Windows「印刷設定」を開く。閉じたら同じプリンターを読み直し、選んでいた用紙は残す。</summary>
@@ -1429,12 +1443,14 @@ public MainForm(string settingsFile)
         {
             if(kind<0 || kind>=LabelCatalog.Items.Length) return null;
             if(BigNameLabel.IsBig(LabelCatalog.Items[kind])) return BigNameLabel.ChoosePaper(available);
+            if(DeptNamePairLabel.IsDeptNamePair(LabelCatalog.Items[kind])) return DeptNamePairLabel.ChoosePaper(available);
             return PrintDocumentBatchJobSender.ChoosePaper(available,LabelCatalog.Items[kind].Small);
         }
         static bool LandscapeForKind(int kind)
         {
             if(kind<0 || kind>=LabelCatalog.Items.Length) return false;
             if(BigNameLabel.IsBig(LabelCatalog.Items[kind])) return false;
+            if(DeptNamePairLabel.IsDeptNamePair(LabelCatalog.Items[kind])) return false;
             return kind==2 || kind==3 || LabelCatalog.Items[kind].Layout=="QR";
         }
         string PaperError()
@@ -1447,15 +1463,18 @@ public MainForm(string settingsFile)
                 string fontError=BigNameLabel.MissingFontMessage(LabelCatalog.Items[active]);
                 if(fontError!=null) return fontError;
             }
+            if(active>=0 && active<LabelCatalog.Items.Length && DeptNamePairLabel.IsDeptNamePair(LabelCatalog.Items[active]) && !DeptNamePairLabel.IsPaperOk(papers.SelectedItem as PaperSize))
+                return "用紙が 100 × 24mm ではありません。プリンター「"+BigNameLabel.PrinterName+"」の用紙に 100 × 24mm（横）を登録してください。";
             return null;
         }
-        /// <summary>BigName のときだけ TSC TTP-247 へ切り替え、ほかの形式に戻るときは元のプリンターへ戻す。changing 中に呼ぶ（SelectPrinter は呼ばない）。</summary>
+        /// <summary>BigName と部署・氏名2段のときだけ TSC TTP-247 へ切り替え、ほかの形式に戻るときは元のプリンターへ戻す。changing 中に呼ぶ（SelectPrinter は呼ばない）。</summary>
         void ApplyAutoPrinter(LabelSpec spec)
         {
-            if(BigNameLabel.IsBig(spec)) {
+            if(BigNameLabel.IsBig(spec) || DeptNamePairLabel.IsDeptNamePair(spec)) {
                 string target=BigNameLabel.FindPrinter();
                 if(target==null) {
-                    MessageBox.Show(this,"プリンター「"+BigNameLabel.PrinterName+"」が見つかりません。\r\nこのパソコンにプリンタードライバーを入れて、用紙「100 × 200mm（縦）」を登録してください。\r\nプリンターはそのままにしています。この状態では印刷できません。","プリンターの確認",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+                    string paper=DeptNamePairLabel.IsDeptNamePair(spec)?"100 × 24mm（横）":"100 × 200mm（縦）";
+                    MessageBox.Show(this,"プリンター「"+BigNameLabel.PrinterName+"」が見つかりません。\r\nこのパソコンにプリンタードライバーを入れて、用紙「"+paper+"」を登録してください。\r\nプリンターはそのままにしています。この状態では印刷できません。","プリンターの確認",MessageBoxButtons.OK,MessageBoxIcon.Warning);
                     return;
                 }
                 if(!string.Equals(document.PrinterSettings.PrinterName, target, StringComparison.OrdinalIgnoreCase)) {
@@ -1479,6 +1498,7 @@ public MainForm(string settingsFile)
         bool Check()
         {
             string error=LabelRenderer.Validate(active,Current());
+            if(error==null) error=PairInputError();
             if(error==null) error=PaperError();
             if(error!=null) { MessageBox.Show(this,error,"入力の確認",MessageBoxButtons.OK,MessageBoxIcon.Information); return false; }
             document.DocumentName="ネームラベル - "+LabelCatalog.Customers[LabelCatalog.Items[active].Customer]+" - "+LabelCatalog.Items[active].Format; return true;
@@ -1674,8 +1694,224 @@ public MainForm(string settingsFile)
             task.OffsetX=offset.X; task.OffsetY=offset.Y;
             return task;
         }
+        bool IsPairKind(int kind)
+        {
+            return kind>=0 && kind<LabelCatalog.Items.Length && DeptNamePairLabel.IsDeptNamePair(LabelCatalog.Items[kind]);
+        }
+        bool IsActivePair() { return IsPairKind(active); }
+        void SetupPairGrid()
+        {
+            pairGrid.Visible=false;
+            pairGrid.SetBounds(LeftX, HeaderLabelTop, PreviewX-LeftX-8, 280);
+            pairGrid.AllowUserToAddRows=false;
+            pairGrid.AllowUserToDeleteRows=false;
+            pairGrid.RowHeadersVisible=false;
+            pairGrid.SelectionMode=DataGridViewSelectionMode.CellSelect;
+            pairGrid.MultiSelect=false;
+            pairGrid.AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.None;
+            pairGrid.Font=new Font("Yu Gothic UI", 9f);
+            pairGrid.EditMode=DataGridViewEditMode.EditOnEnter;
+            DataGridViewComboBoxColumn tier=new DataGridViewComboBoxColumn();
+            tier.HeaderText="段"; tier.Width=46; tier.FlatStyle=FlatStyle.Flat;
+            tier.Items.AddRange(new object[]{"2段","1段"});
+            DataGridViewComboBoxColumn dept=new DataGridViewComboBoxColumn();
+            dept.HeaderText="部署名"; dept.Width=72; dept.FlatStyle=FlatStyle.Flat;
+            DataGridViewComboBoxColumn title=new DataGridViewComboBoxColumn();
+            title.HeaderText="役職（任意）"; title.Width=64; title.FlatStyle=FlatStyle.Flat;
+            DataGridViewTextBoxColumn name=new DataGridViewTextBoxColumn();
+            name.HeaderText="氏名"; name.Width=62; name.MaxInputLength=40;
+            DataGridViewTextBoxColumn count=new DataGridViewTextBoxColumn();
+            count.HeaderText="枚数"; count.Width=36; count.MaxInputLength=2;
+            DataGridViewButtonColumn delete=new DataGridViewButtonColumn();
+            delete.HeaderText="削除"; delete.Text="削除"; delete.UseColumnTextForButtonValue=true; delete.Width=36;
+            pairGrid.Columns.AddRange(new DataGridViewColumn[]{tier, dept, title, name, count, delete});
+            pairGrid.DataError+=delegate(object sender, DataGridViewDataErrorEventArgs e) { e.ThrowException=false; };
+            pairGrid.EditingControlShowing+=delegate(object sender, DataGridViewEditingControlShowingEventArgs e) {
+                ComboBox box=e.Control as ComboBox;
+                if(box==null) return;
+                int col=pairGrid.CurrentCell==null?-1:pairGrid.CurrentCell.ColumnIndex;
+                box.MaxLength=40;
+                if(col==1 || col==2) {
+                    box.DropDownStyle=ComboBoxStyle.DropDown;
+                    box.AutoCompleteMode=AutoCompleteMode.SuggestAppend;
+                    box.AutoCompleteSource=AutoCompleteSource.ListItems;
+                } else {
+                    box.DropDownStyle=ComboBoxStyle.DropDownList;
+                    box.AutoCompleteMode=AutoCompleteMode.None;
+                }
+            };
+            pairGrid.CellValidating+=delegate(object sender, DataGridViewCellValidatingEventArgs e) {
+                if(e.ColumnIndex!=1 && e.ColumnIndex!=2) return;
+                DataGridViewComboBoxColumn column=pairGrid.Columns[e.ColumnIndex] as DataGridViewComboBoxColumn;
+                string text=e.FormattedValue==null?"":e.FormattedValue.ToString();
+                if(column!=null && !column.Items.Contains(text)) column.Items.Add(text);
+            };
+            pairGrid.CurrentCellDirtyStateChanged+=delegate {
+                if(pairGrid.IsCurrentCellDirty) pairGrid.CommitEdit(DataGridViewDataErrorContexts.Commit);
+            };
+            pairGrid.CellValueChanged+=delegate { if(!changing && !pairRefreshing && pairGrid.Visible) { SyncPairScreen(); Safe(UpdateSample); UpdatePreview(); } };
+            pairGrid.CellContentClick+=delegate(object sender, DataGridViewCellEventArgs e) {
+                if(e.RowIndex<0 || e.ColumnIndex!=5) return;
+                if(pairGrid.IsCurrentCellDirty) pairGrid.EndEdit();
+                if(e.RowIndex>=pairGrid.Rows.Count) return;
+                pairGrid.Rows.RemoveAt(e.RowIndex);
+                SyncPairScreen(); Safe(UpdateSample); UpdatePreview();
+            };
+            Controls.Add(pairGrid);
+            pairAddRow.Text="＋"; pairAddRow.Visible=false;
+            pairAddRow.SetBounds(LeftX, pairGrid.Bottom+6, 36, 28);
+            pairAddRow.Click+=delegate {
+                if(changing) return;
+                pairGrid.EndEdit();
+                RememberPairInputs();
+                changing=true;
+                try { pairGrid.Rows.Add("2段", "", "", "", "3"); }
+                finally { changing=false; }
+                RefreshPairCombos();
+                SyncPairScreen(); Safe(UpdateSample); UpdatePreview();
+            };
+            Controls.Add(pairAddRow);
+        }
+        void ApplyPairChrome(LabelSpec spec)
+        {
+            bool pair=DeptNamePairLabel.IsDeptNamePair(spec);
+            if(pair) {
+                foreach(Control control in new Control[]{header, headerLabel, role, roleLabel, person, personLabel, personSpaceNote, lowerPerson, lowerPersonLabel, number, numberLabel, department, jobTitle, jobTitleLabel, nameOnly, colorDepartment, deptColor, deptColorLabel, numberPart1, numberPart2, numberPart3, codeHyphen1, codeHyphen2, headerFont, roleFont, personFont, lowerPersonFont, numberFont, headerFontUnit, roleFontUnit, personFontUnit, lowerPersonFontUnit, numberFontUnit, digits, emphasize, clearEmphasis, emphasisGuide})
+                    control.Visible=false;
+                copies.Visible=false;
+                if(copiesCaption!=null) copiesCaption.Visible=false;
+                if(addTaskButton!=null) addTaskButton.Enabled=false;
+                int top=formatMemo.Visible?formatMemo.Bottom+8:HeaderLabelTop;
+                int height=Math.Max(120, LegendTop-top-40);
+                pairGrid.SetBounds(LeftX, top, PreviewX-LeftX-8, height);
+                pairAddRow.SetBounds(LeftX, pairGrid.Bottom+4, 36, 28);
+                pairGrid.Visible=true;
+                pairAddRow.Visible=true;
+                pairGrid.BringToFront();
+                pairAddRow.BringToFront();
+                LoadPairGrid(active);
+            } else {
+                pairGrid.Visible=false;
+                pairAddRow.Visible=false;
+                copies.Visible=true;
+                if(copiesCaption!=null) copiesCaption.Visible=true;
+                if(addTaskButton!=null) addTaskButton.Enabled=true;
+                DeptNamePairLabel.ScreenRows=null;
+            }
+        }
+        void LoadPairGrid(int kind)
+        {
+            changing=true;
+            try {
+                pairGrid.Rows.Clear();
+                RefreshPairCombos();
+                System.Collections.Generic.List<DeptNamePairEntry> saved;
+                if(!pairByKind.TryGetValue(kind, out saved) || saved.Count==0) pairGrid.Rows.Add("2段", "", "", "", "3");
+                else foreach(DeptNamePairEntry row in saved) {
+                    EnsurePairItem(1, row.Department??"");
+                    EnsurePairItem(2, row.Title??"");
+                    pairGrid.Rows.Add(row.TwoTier?"2段":"1段", row.Department??"", row.Title??"", row.Person??"", row.Copies.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                }
+            } finally { changing=false; }
+            SyncPairScreen();
+        }
+        void SavePairGrid(int kind)
+        {
+            if(pairGrid==null) return;
+            pairByKind[kind]=ReadPairRows();
+        }
+        void RefreshPairCombos()
+        {
+            LabelSpec spec=active>=0 && active<LabelCatalog.Items.Length?LabelCatalog.Items[active]:null;
+            FillPairCombo(1, DeptNamePairLabel.DepartmentChoices(spec));
+            FillPairCombo(2, DeptNamePairLabel.TitleChoices(spec));
+        }
+        void EnsurePairItem(int column, string text)
+        {
+            DataGridViewComboBoxColumn combo=pairGrid.Columns[column] as DataGridViewComboBoxColumn;
+            if(combo!=null && text!=null && !combo.Items.Contains(text)) combo.Items.Add(text);
+        }
+        void FillPairCombo(int column, string[] values)
+        {
+            DataGridViewComboBoxColumn combo=pairGrid.Columns[column] as DataGridViewComboBoxColumn;
+            if(combo==null) return;
+            combo.Items.Clear();
+            if(values!=null) foreach(string value in values) if(!combo.Items.Contains(value)) combo.Items.Add(value);
+            if(!combo.Items.Contains("")) combo.Items.Insert(0, "");
+            foreach(DataGridViewRow row in pairGrid.Rows) {
+                object current=row.Cells[column].Value;
+                string text=current==null?"":current.ToString();
+                if(!combo.Items.Contains(text)) combo.Items.Add(text);
+            }
+        }
+        System.Collections.Generic.List<DeptNamePairEntry> ReadPairRows()
+        {
+            System.Collections.Generic.List<DeptNamePairEntry> rows=new System.Collections.Generic.List<DeptNamePairEntry>();
+            if(!pairGrid.Visible) {
+                System.Collections.Generic.List<DeptNamePairEntry> saved;
+                if(active>=0 && pairByKind.TryGetValue(active, out saved)) return saved;
+                return rows;
+            }
+            if(pairGrid.IsCurrentCellDirty) pairGrid.EndEdit();
+            foreach(DataGridViewRow gridRow in pairGrid.Rows) {
+                if(gridRow.IsNewRow) continue;
+                DeptNamePairEntry row=new DeptNamePairEntry();
+                string tier=CellText(gridRow, 0);
+                row.TwoTier=tier!="1段";
+                row.Department=CellText(gridRow, 1).Replace('　',' ').Trim();
+                row.Title=CellText(gridRow, 2).Replace('　',' ').Trim();
+                row.Person=CellText(gridRow, 3).Replace('　',' ').Trim();
+                int copies;
+                if(!int.TryParse(CellText(gridRow, 4).Trim(), out copies)) copies=0;
+                row.Copies=copies;
+                rows.Add(row);
+            }
+            return rows;
+        }
+        static string CellText(DataGridViewRow row, int column)
+        {
+            object value=row.Cells[column].Value;
+            return value==null?"":value.ToString();
+        }
+        bool pairRefreshing;
+        void SyncPairScreen()
+        {
+            if(pairRefreshing) return;
+            pairRefreshing=true;
+            try {
+                System.Collections.Generic.List<DeptNamePairEntry> rows=ReadPairRows();
+                DeptNamePairLabel.ScreenRows=rows.ToArray();
+                if(active>=0) pairByKind[active]=rows;
+            } finally { pairRefreshing=false; }
+        }
+        string PairInputError()
+        {
+            if(!IsActivePair()) return null;
+            return DeptNamePairLabel.Validate(ReadPairRows());
+        }
+        void RememberPairInputs()
+        {
+            System.Collections.Generic.List<DeptNamePairEntry> rows=ReadPairRows();
+            System.Collections.Generic.List<string> departments=new System.Collections.Generic.List<string>();
+            System.Collections.Generic.List<string> titles=new System.Collections.Generic.List<string>();
+            foreach(DeptNamePairEntry row in rows) {
+                if(!string.IsNullOrWhiteSpace(row.Department)) departments.Add(row.Department);
+                if(!string.IsNullOrWhiteSpace(row.Title)) titles.Add(row.Title);
+            }
+            DeptNamePairLabel.Remember(departments, titles);
+            RefreshPairCombos();
+        }
         void PrintPage(object sender, PrintPageEventArgs e)
         {
+            if(IsActivePair()) {
+                if(pairSlots==null) pairSlots=DeptNamePairLabel.Expand(ReadPairRows());
+                PrintDocument doc=sender as PrintDocument;
+                bool guides=doc!=null && doc.PrintController is PreviewPrintController;
+                e.HasMorePages=DeptNamePairLabel.DrawPrintPage(e.Graphics, pairSlots, pairPage, CurrentOffset(), guides);
+                pairPage++;
+                if(!e.HasMorePages) { pairSlots=null; pairPage=0; }
+                return;
+            }
             LabelRenderer.PrintLabel(e.Graphics,e.PageBounds,active,Current(),CurrentOffset()); e.HasMorePages=false;
         }
         void Safe(Action action)
