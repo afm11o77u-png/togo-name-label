@@ -113,6 +113,14 @@ namespace UnifiedLabels
         /// <summary>画面プレビューが読む、いま一覧に入っている行。印刷の PrintPage では使わない。</summary>
         public static DeptNamePairEntry[] ScreenRows;
 
+        /// <summary>部署・氏名2段を太字で描く。画面の「太字」チェック。最初は太字。保存しない。</summary>
+        public static bool Bold = true;
+
+        static FontStyle PairFontStyle()
+        {
+            return Bold ? FontStyle.Bold : FontStyle.Regular;
+        }
+
         public static bool Is35(LabelSpec s) { return s != null && s.Layout == Layout35Name; }
 
         public static bool IsDeptNamePair(LabelSpec s) { return s != null && (s.Layout == LayoutName || s.Layout == Layout35Name); }
@@ -323,7 +331,7 @@ namespace UnifiedLabels
             }
             float centerX = originX + Mm(LabelWidthMm / 2f);
             float box = Mm(WideBoxMm);
-            using(Font font = new Font(BigNameLabel.FontFamily, pt * 100f / 72f, FontStyle.Regular, GraphicsUnit.Pixel))
+            using(Font font = new Font(BigNameLabel.FontFamily, pt * 100f / 72f, PairFontStyle(), GraphicsUnit.Pixel))
             using(StringFormat measure = new StringFormat(StringFormat.GenericTypographic)) {
                 measure.FormatFlags |= StringFormatFlags.NoWrap;
                 float[] widths = new float[parts.Length];
@@ -359,7 +367,7 @@ namespace UnifiedLabels
 
         static float MeasureGrouped(Graphics g, string[] parts, float pt, float gap)
         {
-            using(Font font = new Font(BigNameLabel.FontFamily, pt * 100f / 72f, FontStyle.Regular, GraphicsUnit.Pixel))
+            using(Font font = new Font(BigNameLabel.FontFamily, pt * 100f / 72f, PairFontStyle(), GraphicsUnit.Pixel))
             using(StringFormat measure = new StringFormat(StringFormat.GenericTypographic)) {
                 measure.FormatFlags |= StringFormatFlags.NoWrap;
                 float total = 0f;

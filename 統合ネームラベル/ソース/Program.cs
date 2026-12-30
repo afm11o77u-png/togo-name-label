@@ -280,6 +280,7 @@ namespace UnifiedLabels
         Button addTaskButton;
         readonly DeptNamePairListPanel pairList = new DeptNamePairListPanel();
         readonly Button pairAddRow = new Button();
+        readonly CheckBox pairBold = new CheckBox();
         readonly System.Collections.Generic.Dictionary<int, System.Collections.Generic.List<DeptNamePairEntry>> pairByKind = new System.Collections.Generic.Dictionary<int, System.Collections.Generic.List<DeptNamePairEntry>>();
         System.Collections.Generic.List<DeptNamePairEntry> pairSlots;
         int pairPage;
@@ -1725,6 +1726,19 @@ public MainForm(string settingsFile)
                 SyncPairScreen(); Safe(UpdateSample); UpdatePreview();
             };
             Controls.Add(pairAddRow);
+            pairBold.Text="太字"; pairBold.AutoSize=true; pairBold.Checked=true; pairBold.Visible=false;
+            pairBold.CheckedChanged+=delegate {
+                DeptNamePairLabel.Bold=pairBold.Checked;
+                if(!changing && pairBold.Visible) { SyncPairScreen(); Safe(UpdateSample); UpdatePreview(); }
+            };
+            DeptNamePairLabel.Bold=pairBold.Checked;
+            Controls.Add(pairBold);
+        }
+        void PlacePairBold()
+        {
+            pairBold.Left=pairAddRow.Right+12;
+            int boldHeight=pairBold.Height>0?pairBold.Height:pairBold.PreferredSize.Height;
+            pairBold.Top=pairAddRow.Top+Math.Max(0, (pairAddRow.Height-boldHeight)/2);
         }
         void ApplyPairChrome(LabelSpec spec)
         {
@@ -1739,14 +1753,18 @@ public MainForm(string settingsFile)
                 int height=Math.Max(120, LegendTop-top-40);
                 pairList.SetBounds(LeftX, top, PreviewX-LeftX-8, height);
                 pairAddRow.SetBounds(LeftX, pairList.Bottom+4, 36, 28);
+                PlacePairBold();
                 pairList.Visible=true;
                 pairAddRow.Visible=true;
+                pairBold.Visible=true;
                 pairList.BringToFront();
                 pairAddRow.BringToFront();
+                pairBold.BringToFront();
                 LoadPairList(active);
             } else {
                 pairList.Visible=false;
                 pairAddRow.Visible=false;
+                pairBold.Visible=false;
                 copies.Visible=true;
                 if(copiesCaption!=null) copiesCaption.Visible=true;
                 if(addTaskButton!=null) addTaskButton.Enabled=true;
