@@ -24,8 +24,6 @@ namespace UnifiedLabels
         public const string HtmlUrl = BaseUrl + "/name-label/release-notes";
         const string UserAgent = "togo-name-label";
         const string DialogTitle = "更新内容";
-        /// <summary>この版の使う人向け説明。更新内容の画面で、取得した本文の前に出す。</summary>
-        public const string LocalLatestNote = "部署・氏名2段に「太字」のチェックを追加しました。最初は太字です。";
         const int TimeoutMs = 5000;
         static bool busy;
 
@@ -227,10 +225,7 @@ namespace UnifiedLabels
             string fileName = (data.Latest != null) ? data.Latest.FileName : "";
             fileLabel.Text = "ファイル：" + (fileName == "" ? "（なし）" : fileName);
 
-            string latestText = ReleaseNotes.LocalLatestNote;
-            if (data.Latest != null && !string.IsNullOrEmpty(data.Latest.Notes))
-                latestText = ReleaseNotes.LocalLatestNote + "\r\n" + data.Latest.Notes;
-            TextBox latestNotes = NotesBox(latestText);
+            TextBox latestNotes = NotesBox((data.Latest != null) ? data.Latest.Notes : "");
             Label historyTitle = Heading("更新履歴");
             historyTitle.Margin = new Padding(0, 8, 0, 4);
             TextBox historyBox = NotesBox(FormatHistory(data.History));
